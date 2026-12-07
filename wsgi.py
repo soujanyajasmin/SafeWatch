@@ -6,6 +6,7 @@ Run with Waitress (Windows):
     waitress-serve --host=0.0.0.0 --port=8000 --threads=8 wsgi:application
 """
 
+from datetime import datetime, timezone
 import os
 from pathlib import Path
 import sys
@@ -34,21 +35,24 @@ from app.vision.camera_usage import close_abandoned_camera_sessions
 
 def _seed_default_users(db_path):
     """Create default Admin and Viewer accounts if they do not already exist."""
+    now_iso = datetime.now(timezone.utc).isoformat()
     defaults = [
         (
             ADMIN_USERNAME,
             ADMIN_DEFAULT_PASSWORD,
             "admin",
             hash_secret(ADMIN_DEFAULT_PIN) if ADMIN_DEFAULT_PIN else None,
+            now_iso,
         ),
         (
             VIEWER_USERNAME,
             VIEWER_DEFAULT_PASSWORD,
             "viewer",
             None,
+            now_iso,
         ),
     ]
-    for username, plain_password, role, pin_hash in defaults:
+    for username, plain_password, role, pin_hash, created_at in defaults:
         if not username or not plain_password:
             continue
         existing = fetch_one(
@@ -59,10 +63,10 @@ def _seed_default_users(db_path):
         if not existing:
             execute_query(
                 """
-                INSERT INTO users (username, password_hash, role, pin_hash, must_change_password)
-                VALUES (?, ?, ?, ?, 0)
+                INSERT INTO users (username, password_hash, role, pin_hash, must_change_password, created_at)
+                VALUES (?, ?, ?, ?, 0, ?)
                 """,
-                (username, hash_secret(plain_password), role, pin_hash),
+                (username, hash_secret(plain_password), role, pin_hash, created_at),
                 db_path=db_path,
             )
 
