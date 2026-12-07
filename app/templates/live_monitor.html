@@ -1,3 +1,18 @@
+let isMuted = false;
+  const barFill = document.getElementById("confidence-bar-fill");
+  const thresholdVal = Number(barFill?.dataset.threshold || 90);
+  if (barFill) {
+    barFill.style.width = `${thresholdVal}%`;
+  }
+  const barText = document.getElementById("confidence-bar-text");
+  if (barText) {
+    barText.textContent = `Threshold: ${thresholdVal}%`;
+  }
+```[cite: 5]
+
+### Complete `live_monitor.html` With This Fix
+
+```html
 {% extends "base.html" %}
 
 {% block content %}
@@ -52,8 +67,8 @@
   <!-- Left Main Video Player -->
   <div style="display:flex; flex-direction:column; gap:14px;">
     <div class="stream-viewport" id="stream-viewport" style="position:relative; overflow:hidden; min-height:420px; background:#0b101b;">
-      <video id="client-device-video" autoplay playsinline muted hidden style="position:absolute; inset:0; width:100%; height:100%; object-fit:cover; z-index:4;"></video>
-      <img src="/stream/{{ primary_camera.id if primary_camera else 'live' }}" class="stream-img" id="mjpeg-stream-img" alt="Live Surveillance Feed" style="width:100%; height:100%; object-fit:cover; display:block;">
+      <video id="client-device-video" autoplay playsinline muted hidden style="position:absolute; inset:0; width:100%; height:100%; object-fit:cover; z-index:6;"></video>
+      <img src="/stream/{{ primary_camera.id if primary_camera else 'live' }}" class="stream-img" id="mjpeg-stream-img" alt="Live Surveillance Feed" style="position:relative; z-index:1; width:100%; height:100%; object-fit:cover; display:block;">
 
       <!-- Stream Bottom Controls Overlay -->
       <div class="stream-controls-overlay" style="z-index:10;">
@@ -149,4 +164,32 @@
     color: #ef4444;
   }
 </style>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="/static/js/live_monitor.js"></script>
+<script>
+  let isMuted = false;
+  const barFill = document.getElementById("confidence-bar-fill");
+  const thresholdVal = Number(barFill?.dataset.threshold || 90);
+  if (barFill) {
+    barFill.style.width = `${thresholdVal}%`;
+  }
+  const barText = document.getElementById("confidence-bar-text");
+  if (barText) {
+    barText.textContent = `Threshold: ${thresholdVal}%`;
+  }
+  function toggleMute() {
+    isMuted = !isMuted;
+    window.safewatchMuted = isMuted;
+    const muteLabel = document.getElementById("mute-btn-text");
+    if (muteLabel) muteLabel.textContent = isMuted ? "Muted" : "Audio On";
+  }
+  function switchCamera(camId) {
+    const img = document.getElementById("mjpeg-stream-img");
+    if (img) {
+      img.src = `/stream/${camId}?t=${Date.now()}`;
+    }
+  }
+</script>
 {% endblock %}
