@@ -16,7 +16,9 @@ document.addEventListener("DOMContentLoaded", () => {
   };
 
   if (streamImage) {
-    streamImage.addEventListener("load", () => setStreamState("LIVE"));
+    streamImage.addEventListener("load", () => {
+      if (!window.__safewatchCameraStopped) setStreamState("LIVE");
+    });
     streamImage.addEventListener("error", () => setStreamState("OFFLINE"));
   }
 
@@ -63,14 +65,16 @@ document.addEventListener("DOMContentLoaded", () => {
         if (btnText) btnText.textContent = "Record";
         return;
       }
+      const clientVideoEl = document.getElementById("client-device-video");
       const img = document.getElementById("mjpeg-stream-img");
-      if (!img) return;
+      const sourceEl = (clientVideoEl && clientVideoEl.srcObject) ? clientVideoEl : img;
+      if (!sourceEl) return;
       const canvas = document.createElement("canvas");
-      canvas.width = img.naturalWidth || 640;
-      canvas.height = img.naturalHeight || 480;
+      canvas.width = sourceEl.videoWidth || sourceEl.naturalWidth || 640;
+      canvas.height = sourceEl.videoHeight || sourceEl.naturalHeight || 480;
       const ctx = canvas.getContext("2d");
       recordTimer = setInterval(() => {
-        try { ctx.drawImage(img, 0, 0, canvas.width, canvas.height); } catch (_) {}
+        try { ctx.drawImage(sourceEl, 0, 0, canvas.width, canvas.height); } catch (_) {}
       }, 66);
       try {
         const stream = canvas.captureStream(15);
@@ -106,22 +110,22 @@ document.addEventListener("DOMContentLoaded", () => {
 
   if (captureBtn) {
     captureBtn.onclick = () => {
+      const clientVideoEl = document.getElementById("client-device-video");
       const img = document.getElementById("mjpeg-stream-img");
-      if (img) {
-        // Trigger capture via canvas
+      const sourceEl = (clientVideoEl && clientVideoEl.srcObject) ? clientVideoEl : img;
+      if (sourceEl) {
         const canvas = document.createElement("canvas");
-        canvas.width = img.naturalWidth || 640;
-        canvas.height = img.naturalHeight || 480;
+        canvas.width = sourceEl.videoWidth || sourceEl.naturalWidth || 640;
+        canvas.height = sourceEl.videoHeight || sourceEl.naturalHeight || 480;
         const ctx = canvas.getContext("2d");
         try {
-          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          ctx.drawImage(sourceEl, 0, 0, canvas.width, canvas.height);
           const link = document.createElement("a");
           link.download = `safewatch_capture_${Date.now()}.jpg`;
           link.href = canvas.toDataURL("image/jpeg");
           link.click();
         } catch (e) {
-          // If cross-origin or MJPEG canvas taint, open in new tab
-          window.open(img.src, "_blank");
+          if (img && img.src) window.open(img.src, "_blank");
         }
       }
     };
@@ -152,7 +156,6 @@ document.addEventListener("DOMContentLoaded", () => {
   const requestCamBtn = document.getElementById("btn-request-device-camera");
   const allowCamBtn = document.getElementById("btn-allow-device-camera");
   const stopCamBtn = document.getElementById("btn-stop-device-camera");
-  const permBanner = document.getElementById("device-camera-permission-banner");
   const bannerTitle = document.getElementById("device-camera-banner-title");
   const bannerDesc = document.getElementById("device-camera-banner-desc");
   const camBtnLabel = document.getElementById("device-camera-btn-label");
@@ -170,6 +173,12 @@ document.addEventListener("DOMContentLoaded", () => {
   function getSelectedCameraId() {
     const selectedCamera = document.getElementById("select-active-camera");
     return selectedCamera ? Number(selectedCamera.value || 1) : 1;
+  }
+
+  function showLocalVideoPreview(active) {
+    if (clientVideo) {
+      clientVideo.style.display = active ? "block" : "none";
+    }
   }
 
   function stopBrowserTracksOnly() {
@@ -196,6 +205,7 @@ document.addEventListener("DOMContentLoaded", () => {
       }
       try { clientVideo.pause(); } catch (_) {}
       clientVideo.srcObject = null;
+      clientVideo.style.display = "none";
     }
   }
 
@@ -220,9 +230,9 @@ document.addEventListener("DOMContentLoaded", () => {
 
   async function requestAndStartDeviceCamera(preferredDeviceId = "") {
     const camId = getSelectedCameraId();
+    window.__safewatchCameraStopped = false;
     stopBrowserTracksOnly();
 
-    // First ensure the backend releases any server cv2.VideoCapture lock on the webcam
     try {
       await fetch("/api/cameras/client-disconnect", {
         method: "POST",
@@ -252,6 +262,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
         if (clientVideo) {
           clientVideo.srcObject = clientMediaStream;
+          showLocalVideoPreview(true);
           await clientVideo.play();
         }
 
@@ -261,30 +272,21 @@ document.addEventListener("DOMContentLoaded", () => {
         if (allowCamBtn) allowCamBtn.textContent = "Reconnect Camera";
         if (camBtnLabel) camBtnLabel.textContent = "Disconnect Camera";
         if (requestCamBtn) requestCamBtn.className = "btn btn-danger";
+        setStreamState("LIVE");
 
-        clientPushTimer = setInterval(pushClientFrameToPipeline, 33);
+        clientPushTimer = setInterval(pushClientFrameToPipeline, 66);
         return;
       } catch (err) {
-        // If browser getUserMedia failed, fall back to turning on the server hardware camera
+        if (bannerTitle) bannerTitle.textContent = "Camera Permission Blocked or Unavailable";
+        if (bannerDesc) bannerDesc.textContent = "Allow browser camera access or check that no other app is locking your webcam.";
+        setStreamState("STANDBY");
+        return;
       }
     }
 
-    // Fallback: Turn on Server OpenCV Hardware Camera directly
-    try {
-      const res = await fetch("/api/cameras/power", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ camera_id: camId, enabled: true })
-      });
-      if (res.ok) {
-        isCameraActive = true;
-        if (bannerTitle) bannerTitle.textContent = "Camera Active (Host Hardware Camera)";
-        if (bannerDesc) bannerDesc.textContent = "Hardware camera is ON. Click 'Disconnect Device Camera' to turn it off.";
-        if (camBtnLabel) camBtnLabel.textContent = "Disconnect Camera";
-        if (requestCamBtn) requestCamBtn.className = "btn btn-danger";
-        setStreamState("LIVE");
-      }
-    } catch (_) {}
+    if (bannerTitle) bannerTitle.textContent = "Browser Camera API Unavailable";
+    if (bannerDesc) bannerDesc.textContent = "Open this page over HTTPS on a device with a camera to stream live video.";
+    setStreamState("STANDBY");
   }
 
   async function pushClientFrameToPipeline() {
@@ -325,6 +327,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   async function stopDeviceCameraStream() {
     isCameraActive = false;
+    window.__safewatchCameraStopped = true;
     stopBrowserTracksOnly();
 
     if (deviceSelect) deviceSelect.style.display = "none";
@@ -332,7 +335,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (camBtnLabel) camBtnLabel.textContent = "Turn On Device Camera";
     if (requestCamBtn) requestCamBtn.className = "btn btn-primary";
     if (bannerTitle) bannerTitle.textContent = "Camera Disconnected (Turned Off)";
-    if (bannerDesc) bannerDesc.textContent = "Your device and server camera are now completely turned OFF. Click 'Turn On / Allow Device Camera' whenever you want to start the camera again.";
+    if (bannerDesc) bannerDesc.textContent = "Your device camera is now turned OFF. Click 'Turn On / Allow Device Camera' whenever you want to start the camera again.";
 
     const camId = getSelectedCameraId();
     try {
@@ -363,6 +366,27 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   };
 
+  if (allowCamBtn) {
+    allowCamBtn.addEventListener("click", (e) => {
+      e.preventDefault();
+      requestAndStartDeviceCamera(deviceSelect?.value || "");
+    });
+  }
+
+  if (requestCamBtn) {
+    requestCamBtn.addEventListener("click", (e) => {
+      e.preventDefault();
+      window.toggleSafeWatchCamera();
+    });
+  }
+
+  if (stopCamBtn) {
+    stopCamBtn.addEventListener("click", (e) => {
+      e.preventDefault();
+      stopDeviceCameraStream();
+    });
+  }
+
   if (deviceSelect) {
     deviceSelect.addEventListener("change", () => {
       if (deviceSelect.value) requestAndStartDeviceCamera(deviceSelect.value);
@@ -373,6 +397,7 @@ document.addEventListener("DOMContentLoaded", () => {
   document.querySelectorAll("#sidebar-logout-btn, #topbar-logout-btn, a[href*='/logout']").forEach(btn => {
     btn.addEventListener("click", () => {
       isCameraActive = false;
+      window.__safewatchCameraStopped = true;
       stopBrowserTracksOnly();
       try {
         const blob = new Blob([JSON.stringify({ camera_id: getSelectedCameraId() })], { type: "application/json" });
@@ -383,11 +408,13 @@ document.addEventListener("DOMContentLoaded", () => {
 
   window.addEventListener("pagehide", () => {
     isCameraActive = false;
+    window.__safewatchCameraStopped = true;
     stopBrowserTracksOnly();
   });
 
   window.addEventListener("beforeunload", () => {
     isCameraActive = false;
+    window.__safewatchCameraStopped = true;
     stopBrowserTracksOnly();
   });
 });
