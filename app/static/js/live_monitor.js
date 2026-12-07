@@ -37,8 +37,11 @@ document.addEventListener("DOMContentLoaded", () => {
       el.hidden = !showStandby;
     });
 
-    if (streamImage && showStandby && (!streamImage.src || streamImage.src.startsWith("data:"))) {
-      streamImage.src = standbySvgDataUrl;
+    if (streamImage) {
+      streamImage.hidden = Boolean(isCameraActive && !showStandby);
+      if (showStandby && (!streamImage.src || streamImage.src.startsWith("data:"))) {
+        streamImage.src = standbySvgDataUrl;
+      }
     }
   };
 
@@ -224,6 +227,11 @@ document.addEventListener("DOMContentLoaded", () => {
   function showLocalVideoPreview(active) {
     if (clientVideo) {
       clientVideo.hidden = !active;
+      clientVideo.style.position = active ? "relative" : "";
+      clientVideo.style.zIndex = active ? "5" : "";
+      clientVideo.style.width = active ? "100%" : "";
+      clientVideo.style.height = active ? "100%" : "";
+      clientVideo.style.objectFit = active ? "cover" : "";
     }
     toggleStandbyDisplay(!active);
   }
@@ -253,6 +261,11 @@ document.addEventListener("DOMContentLoaded", () => {
       try { clientVideo.pause(); } catch (_) {}
       clientVideo.srcObject = null;
       clientVideo.hidden = true;
+      clientVideo.style.position = "";
+      clientVideo.style.zIndex = "";
+      clientVideo.style.width = "";
+      clientVideo.style.height = "";
+      clientVideo.style.objectFit = "";
     }
   }
 
