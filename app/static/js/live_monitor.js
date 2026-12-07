@@ -39,7 +39,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     if (streamImage) {
       streamImage.hidden = Boolean(isCameraActive && !showStandby);
-      if (showStandby && (!streamImage.src || streamImage.src.startsWith("data:"))) {
+      if (showStandby) {
         streamImage.src = standbySvgDataUrl;
       }
     }
@@ -227,11 +227,7 @@ document.addEventListener("DOMContentLoaded", () => {
   function showLocalVideoPreview(active) {
     if (clientVideo) {
       clientVideo.hidden = !active;
-      clientVideo.style.position = active ? "relative" : "";
-      clientVideo.style.zIndex = active ? "5" : "";
-      clientVideo.style.width = active ? "100%" : "";
-      clientVideo.style.height = active ? "100%" : "";
-      clientVideo.style.objectFit = active ? "cover" : "";
+      clientVideo.style.display = active ? "block" : "none";
     }
     toggleStandbyDisplay(!active);
   }
@@ -261,11 +257,7 @@ document.addEventListener("DOMContentLoaded", () => {
       try { clientVideo.pause(); } catch (_) {}
       clientVideo.srcObject = null;
       clientVideo.hidden = true;
-      clientVideo.style.position = "";
-      clientVideo.style.zIndex = "";
-      clientVideo.style.width = "";
-      clientVideo.style.height = "";
-      clientVideo.style.objectFit = "";
+      clientVideo.style.display = "none";
     }
   }
 
@@ -283,8 +275,10 @@ document.addEventListener("DOMContentLoaded", () => {
         deviceSelect.appendChild(opt);
       });
       deviceSelect.hidden = videoInputs.length < 1;
+      deviceSelect.style.display = videoInputs.length >= 1 ? "inline-block" : "none";
     } catch (_) {
       deviceSelect.hidden = true;
+      deviceSelect.style.display = "none";
     }
   }
 
@@ -397,7 +391,10 @@ document.addEventListener("DOMContentLoaded", () => {
     stopBrowserTracksOnly();
     toggleStandbyDisplay(true);
 
-    if (deviceSelect) deviceSelect.hidden = true;
+    if (deviceSelect) {
+      deviceSelect.hidden = true;
+      deviceSelect.style.display = "none";
+    }
     if (allowCamBtn) allowCamBtn.textContent = "Turn On / Allow Device Camera";
     if (camBtnLabel) camBtnLabel.textContent = "Turn On Device Camera";
     if (requestCamBtn) requestCamBtn.className = "btn btn-primary";

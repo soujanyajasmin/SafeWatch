@@ -45,18 +45,18 @@
     <button type="button" class="btn btn-primary" style="padding:7px 14px; font-size:0.82rem;" id="btn-allow-device-camera" onclick="window.startSafeWatchDeviceCamera && window.startSafeWatchDeviceCamera()">Turn On / Allow Device Camera</button>
     <button type="button" class="btn btn-danger" style="padding:7px 14px; font-size:0.82rem;" id="btn-stop-device-camera" onclick="window.stopSafeWatchDeviceCamera && window.stopSafeWatchDeviceCamera()">Disconnect Device Camera</button>
   </div>
-  <video id="client-device-video" autoplay playsinline muted style="display:none;"></video>
   <canvas id="client-device-canvas" width="640" height="480" style="display:none;"></canvas>
 </div>
 
 <div style="display:grid; grid-template-columns:1fr; gap:20px;" class="monitor-grid">
   <!-- Left Main Video Player -->
   <div style="display:flex; flex-direction:column; gap:14px;">
-    <div class="stream-viewport" id="stream-viewport">
-      <img src="/stream/{{ primary_camera.id if primary_camera else 'live' }}" class="stream-img" id="mjpeg-stream-img" alt="Live Surveillance Feed">
+    <div class="stream-viewport" id="stream-viewport" style="position:relative; overflow:hidden; min-height:420px; background:#0b101b;">
+      <video id="client-device-video" autoplay playsinline muted hidden style="position:absolute; inset:0; width:100%; height:100%; object-fit:cover; z-index:4;"></video>
+      <img src="/stream/{{ primary_camera.id if primary_camera else 'live' }}" class="stream-img" id="mjpeg-stream-img" alt="Live Surveillance Feed" style="width:100%; height:100%; object-fit:cover; display:block;">
 
       <!-- Stream Bottom Controls Overlay -->
-      <div class="stream-controls-overlay">
+      <div class="stream-controls-overlay" style="z-index:10;">
         <div class="stream-btn-group">
           <button class="ctrl-btn" id="btn-capture-snapshot" title="Capture Snapshot">
             <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>
@@ -74,7 +74,7 @@
 
         <div class="stream-btn-group">
           <div style="font-size:0.8rem; color:var(--text-muted); display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
-            <span>Status: <strong id="hud-camera-status" style="color:var(--color-secure);">CONNECTED</strong></span>
+            <span>Status: <strong id="hud-camera-status" style="color:var(--color-secure);">STANDBY</strong></span>
             <span>Mode: <strong id="hud-detection-type" style="color:var(--accent);">Face + Behavior AI</strong></span>
             <span>FPS: <strong id="hud-fps-val" style="color:var(--text-main);">--</strong></span>
             <span>Latency: <strong id="hud-lat-val" style="color:var(--text-main);">--</strong></span>
@@ -88,13 +88,13 @@
 
     <!-- Confidence & Active Detection HUD -->
     <div class="glass-card" style="padding:16px 20px;">
+      {% set threshold = (settings.get('detection_confidence_threshold', '0.975')|float * 100)|round|int %}
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
         <span style="font-size:0.85rem; font-weight:600; color:var(--text-muted);">Model Confidence Calibration</span>
-        <span style="font-size:0.85rem; font-weight:700; color:var(--accent);" id="confidence-bar-text">Detection Threshold: 97.5%</span>
+        <span style="font-size:0.85rem; font-weight:700; color:var(--accent);" id="confidence-bar-text">Detection Threshold: {{ threshold }}%</span>
       </div>
       <div style="width:100%; height:8px; background:rgba(255,255,255,0.08); border-radius:var(--radius-full); overflow:hidden;">
-        {% set threshold = (settings.get('detection_confidence_threshold', '0.975')|float * 100)|round|int %}
-        <div style="width:{{ threshold }}%; height:100%; background:linear-gradient(90deg, var(--color-warn), var(--color-secure)); border-radius:var(--radius-full); transition:width 0.4s ease;" id="confidence-bar-fill"></div>
+        <div style="height:100%; background:linear-gradient(90deg, var(--color-warn), var(--color-secure)); border-radius:var(--radius-full); transition:width 0.4s ease;" id="confidence-bar-fill" data-threshold="{{ threshold }}"></div>
       </div>
       <div style="display:flex; justify-content:space-between; font-size:0.75rem; color:var(--text-dim); margin-top:6px;">
         <span>0% (Unknown Floor)</span>
@@ -117,8 +117,8 @@
         <div class="recent-detection-item" style="display:flex; align-items:center; gap:12px; padding:10px; background:var(--bg-glass); border-radius:var(--radius-sm); border:1px solid var(--border-glass); margin-bottom:8px;">
           <img src="{{ d.snapshot_path }}" style="width:42px; height:42px; border-radius:6px; object-fit:cover;" onerror="this.src='/static/img/default_avatar.png'" alt="Detection">
           <div style="flex:1;">
-            <div style="font-weight:600; font-size:0.85rem; color:{% if d.type == 'unknown_person' %}#ef4444{% else %}var(--accent){% endif %};">
-              {{ d.type.replace('_', ' ').capitalize() }}
+            <div class="detection-title {% if (d.type or '') == 'unknown_person' %}detection-title--alert{% endif %}">
+              {{ (d.type or 'unknown')|replace('_', ' ')|capitalize }}
             </div>
             <div style="font-size:0.75rem; color:var(--text-dim);">{{ d.timestamp[:19].replace('T', ' ') }}</div>
           </div>
@@ -140,25 +140,13 @@
       grid-template-columns: 2.3fr 1fr;
     }
   }
+  .detection-title {
+    font-weight: 600;
+    font-size: 0.85rem;
+    color: var(--accent);
+  }
+  .detection-title--alert {
+    color: #ef4444;
+  }
 </style>
-{% endblock %}
-
-{% block extra_scripts %}
-<script src="/static/js/live_monitor.js"></script>
-<script>
-  let isMuted = false;
-  document.getElementById("confidence-bar-text").textContent = `Threshold: {{ (settings.get('display_confidence_threshold', settings.get('confidence_threshold', '0.90'))|float * 100)|round|int }}%`;
-  function toggleMute() {
-    isMuted = !isMuted;
-    window.safewatchMuted = isMuted;
-    document.getElementById("mute-btn-text").textContent = isMuted ? "Muted" : "Audio On";
-  }
-
-  function switchCamera(camId) {
-    const img = document.getElementById("mjpeg-stream-img");
-    if (img) {
-      img.src = `/stream/${camId}?t=${Date.now()}`;
-    }
-  }
-</script>
 {% endblock %}
