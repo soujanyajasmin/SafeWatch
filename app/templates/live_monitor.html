@@ -1,20 +1,3 @@
-let isMuted = false;
-  const barFill = document.getElementById("confidence-bar-fill");
-  const thresholdVal = Number(barFill?.dataset.threshold || 90);
-  if (barFill) {
-    barFill.style.width = `${thresholdVal}%`;
-  }
-  const barText = document.getElementById("confidence-bar-text");
-  if (barText) {
-    barText.textContent = `Threshold: ${thresholdVal}%`;
-  }
-```[cite: 5]
-
-### Complete `live_monitor.html` With This Fix
-
-```html
-{% extends "base.html" %}
-
 {% block content %}
 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:18px; flex-wrap:wrap; gap:12px;">
   <div>
