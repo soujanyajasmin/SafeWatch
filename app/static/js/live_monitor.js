@@ -228,6 +228,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (clientVideo) {
       clientVideo.hidden = !active;
       clientVideo.style.display = active ? "block" : "none";
+      clientVideo.style.zIndex = active ? "6" : "";
     }
     toggleStandbyDisplay(!active);
   }
@@ -258,6 +259,7 @@ document.addEventListener("DOMContentLoaded", () => {
       clientVideo.srcObject = null;
       clientVideo.hidden = true;
       clientVideo.style.display = "none";
+      clientVideo.style.zIndex = "";
     }
   }
 
