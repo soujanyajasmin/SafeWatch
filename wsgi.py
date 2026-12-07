@@ -17,15 +17,60 @@ if str(ROOT_DIR) not in sys.path:
 
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from app.config import DB_PATH
+from app.api.auth import hash_secret
+from app.config import (
+    ADMIN_DEFAULT_PASSWORD,
+    ADMIN_DEFAULT_PIN,
+    ADMIN_USERNAME,
+    DB_PATH,
+    VIEWER_DEFAULT_PASSWORD,
+    VIEWER_USERNAME,
+)
+from app.db.database import execute_query, fetch_one
 from app.db.models import init_schema
 from app.flask_app import flask_app
 from app.vision.camera_usage import close_abandoned_camera_sessions
 
 
+def _seed_default_users(db_path):
+    """Create default Admin and Viewer accounts if they do not already exist."""
+    defaults = [
+        (
+            ADMIN_USERNAME,
+            ADMIN_DEFAULT_PASSWORD,
+            "admin",
+            hash_secret(ADMIN_DEFAULT_PIN) if ADMIN_DEFAULT_PIN else None,
+        ),
+        (
+            VIEWER_USERNAME,
+            VIEWER_DEFAULT_PASSWORD,
+            "viewer",
+            None,
+        ),
+    ]
+    for username, plain_password, role, pin_hash in defaults:
+        if not username or not plain_password:
+            continue
+        existing = fetch_one(
+            "SELECT id FROM users WHERE username = ?",
+            (username,),
+            db_path=db_path,
+        )
+        if not existing:
+            execute_query(
+                """
+                INSERT INTO users (username, password_hash, role, pin_hash, must_change_password)
+                VALUES (?, ?, ?, ?, 0)
+                """,
+                (username, hash_secret(plain_password), role, pin_hash),
+                db_path=db_path,
+            )
+
+
 def create_production_app(start_background_services: bool = False):
     """Initializes schema, applies reverse-proxy ProxyFix headers, and optionally starts workers."""
     init_schema(DB_PATH)
+    _seed_default_users(DB_PATH)
     close_abandoned_camera_sessions(DB_PATH)
 
     # Trust 1 upstream reverse proxy (e.g., Nginx / Caddy TLS terminator)
