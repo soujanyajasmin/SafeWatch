@@ -1,0 +1,166 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div style="margin-bottom:20px;">
+  <a href="{{ url_for('events_view') }}" style="color:var(--text-muted); text-decoration:none; font-size:0.85rem; display:inline-flex; align-items:center; gap:6px; margin-bottom:8px;">
+    ← Back to Events History
+  </a>
+  <h1 style="font-size:1.6rem; font-weight:800; letter-spacing:-0.03em;">Detection & Person Details</h1>
+</div>
+
+<div class="glass-card" style="padding:28px; max-width:850px; margin:0 auto;" id="person-details-card">
+  <div style="display:flex; flex-direction:column; gap:24px;" class="details-layout">
+    <!-- Top Row: Snapshot + Metadata -->
+    <div style="display:flex; flex-wrap:wrap; gap:24px; align-items:flex-start;">
+      <div style="position:relative; width:260px; max-width:100%; border-radius:var(--radius-md); overflow:hidden; border:1px solid var(--border-glass);">
+        <img src="{{ event.snapshot_path }}" style="width:100%; height:220px; object-fit:cover; display:block;" onerror="this.src='/static/img/default_avatar.png'" alt="Captured face snapshot" id="person-snapshot-img">
+        <div style="position:absolute; top:12px; left:12px; background:{% if event.type == 'unknown_person' %}#ef4444{% elif event.is_tripwire %}#8b5cf6{% else %}var(--color-secure){% endif %}; color:#fff; font-size:0.75rem; font-weight:700; padding:4px 10px; border-radius:var(--radius-full); text-transform:uppercase;" id="person-tag-badge">
+          {% if event.is_tripwire %}Tripwire Crossing{% elif event.type == 'unknown_person' %}Unknown Person{% else %}{{ event.type.replace('_', ' ').capitalize() }}{% endif %}
+        </div>
+      </div>
+
+      <div style="flex:1; min-width:240px; display:flex; flex-direction:column; gap:12px;">
+        <h2 style="font-size:1.35rem; font-weight:700;" id="person-name-heading">
+          {% if event.is_tripwire %}Tripwire Crossing{% elif event.type == 'unknown_person' %}Unidentified Subject{% else %}Detected {{ event.type.replace('_', ' ').capitalize() }}{% endif %}
+        </h2>
+
+        <div style="display:grid; grid-template-columns:auto 1fr; gap:8px 16px; font-size:0.9rem;">
+          <span style="color:var(--text-muted);">Detected Time:</span>
+          <strong id="detail-detected-time">{{ (event.timestamp or '').replace('T', ' ')[:19] }} UTC</strong>
+
+          <span style="color:var(--text-muted);">Location / Camera:</span>
+          <strong id="detail-camera">{{ event.camera_name or 'Primary Camera' }}</strong>
+
+          <span style="color:var(--text-muted);">Activity / Event:</span>
+          <strong id="detail-activity">{{ event.details or event.type }}</strong>
+
+          {% if event.direction %}
+          <span style="color:var(--text-muted);">Direction:</span>
+          <strong id="detail-direction">
+            <span style="display:inline-flex; align-items:center; gap:5px; font-size:0.8rem; font-weight:700; padding:2px 9px; border-radius:var(--radius-full); {% if event.direction == 'IN' %}background:rgba(16,185,129,0.15); color:#10b981; border:1px solid rgba(16,185,129,0.3);{% else %}background:rgba(99,102,241,0.15); color:#818cf8; border:1px solid rgba(99,102,241,0.3);{% endif %}">
+              {% if event.direction == 'IN' %}
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 10 4 15 9 20"></polyline><path d="M20 4v7a4 4 0 0 1-4 4H4"></path></svg> IN (Entry)
+              {% else %}
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="15 14 20 9 15 4"></polyline><path d="M4 20v-7a4 4 0 0 1 4-4h12"></path></svg> OUT (Exit)
+              {% endif %}
+            </span>
+          </strong>
+          {% endif %}
+
+          {% if event.entity_category %}
+          <span style="color:var(--text-muted);">Entity Category:</span>
+          <strong id="detail-entity-category" style="text-transform:capitalize;">{{ event.entity_category }}</strong>
+          {% endif %}
+
+          <span style="color:var(--text-muted);">Track ID:</span>
+          <strong id="detail-track-id">{% if event.track_id %}{% if event.track_id|string|first == '#' %}{{ event.track_id }}{% else %}#{{ event.track_id }}{% endif %}{% else %}N/A{% endif %}</strong>
+        </div>
+
+        <!-- Confidence Bar -->
+        <div style="margin-top:10px;">
+          <div style="display:flex; justify-content:space-between; font-size:0.85rem; margin-bottom:6px;">
+            <span style="color:var(--text-muted);">{% if event.is_tripwire %}Detection / Crossing Confidence{% else %}Recognition Confidence{% endif %}</span>
+            <strong style="color:var(--accent);" id="detail-confidence">{% if event.confidence is not none %}{{ (event.confidence * 100)|round|int }}%{% else %}N/A{% endif %}</strong>
+          </div>
+          <div style="width:100%; height:10px; background:rgba(255,255,255,0.08); border-radius:var(--radius-full); overflow:hidden;">
+            <div style="width:{% if event.confidence is not none %}{{ (event.confidence * 100)|round|int }}{% else %}0{% endif %}%; height:100%; background:linear-gradient(90deg, var(--accent), #10b981); border-radius:var(--radius-full);"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Action Buttons -->
+    <div style="display:flex; gap:12px; flex-wrap:wrap; padding-top:18px; border-top:1px solid var(--border-glass);">
+      <a href="{{ url_for('live_monitor_view') }}" class="btn btn-secondary" id="btn-view-live-camera">
+        <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M23 7l-7 5 7 5V7z"></path><rect x="1" y="5" width="15" height="14" rx="2" ry="2"></rect></svg>
+        <span>View Live Camera</span>
+      </a>
+
+      {% if event.type == 'unknown_person' %}
+      <button class="btn btn-primary" id="btn-mark-known-person" onclick="openPromoteModal()">
+        <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="8.5" cy="7" r="4"></circle><line x1="20" y1="8" x2="20" y2="14"></line><line x1="23" y1="11" x2="17" y2="11"></line></svg>
+        <span>Mark as Known Person</span>
+      </button>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<!-- Promote Modal -->
+<div id="promote-modal" style="display:none; position:fixed; top:0; left:0; right:0; bottom:0; background:rgba(0,0,0,0.85); z-index:2000; align-items:center; justify-content:center; padding:20px;">
+  <div class="glass-card" style="max-width:440px; width:100%;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
+      <h3 style="font-size:1.15rem; font-weight:700;">Promote to Known Person</h3>
+      <button onclick="closePromoteModal()" class="btn btn-secondary" style="padding:4px 8px;">✕</button>
+    </div>
+
+    <form onsubmit="submitPromote(event)">
+      <div class="form-group">
+        <label class="form-label" for="promote-name">Full Name</label>
+        <input type="text" id="promote-name" class="form-input" placeholder="e.g. Jane Doe" required>
+      </div>
+
+      <div class="form-group" style="margin-top:14px;">
+        <label class="form-label" for="promote-pin">Admin PIN</label>
+        <input type="password" id="promote-pin" class="form-input" placeholder="Enter admin PIN" required>
+      </div>
+
+      <div style="display:flex; align-items:flex-start; gap:10px; margin-top:14px;">
+        <input type="checkbox" id="promote-consent" required style="margin-top:4px;">
+        <label for="promote-consent" style="font-size:0.8rem; color:var(--text-muted); line-height:1.4;">
+          I confirm that the individual has given valid biometric consent for facial recognition enrollment under local privacy law.
+        </label>
+      </div>
+
+      <div id="promote-error" style="color:#ef4444; font-size:0.82rem; margin-top:12px;"></div>
+
+      <button type="submit" class="btn btn-primary" style="width:100%; margin-top:18px;">
+        Enroll Person & Retrain Model
+      </button>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  function openPromoteModal() {
+    document.getElementById("promote-modal").style.display = "flex";
+  }
+
+  function closePromoteModal() {
+    document.getElementById("promote-modal").style.display = "none";
+  }
+
+  async function submitPromote(e) {
+    e.preventDefault();
+    const name = document.getElementById("promote-name").value.trim();
+    const pin = document.getElementById("promote-pin").value.trim();
+    const consent = document.getElementById("promote-consent").checked;
+    const errorEl = document.getElementById("promote-error");
+
+    try {
+      const res = await fetch("/api/persons/promote", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: name,
+          snapshot_path: "{{ event.snapshot_path }}",
+          pin: pin,
+          consent: consent
+        })
+      });
+      const data = await res.json();
+      if (res.ok) {
+        alert(`Person '${name}' has been successfully enrolled! Model retraining scheduled.`);
+        closePromoteModal();
+        window.location.reload();
+      } else {
+        errorEl.textContent = data.detail || "Enrollment failed.";
+      }
+    } catch (err) {
+      errorEl.textContent = "Network error promoting person.";
+    }
+  }
+</script>
+{% endblock %}

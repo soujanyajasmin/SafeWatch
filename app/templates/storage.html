@@ -1,0 +1,345 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div style="margin-bottom:20px;">
+  <h1 style="font-size:1.6rem; font-weight:800; letter-spacing:-0.03em;">Storage & Retention Management</h1>
+  <p style="color:var(--text-muted); font-size:0.88rem;">Monitor snapshot disk consumption and automated privacy retention cycles</p>
+</div>
+
+<div style="display:grid; grid-template-columns:1fr; gap:24px;" class="storage-grid">
+  <!-- Left Card: Animated Storage Ring & Cleanup Controls -->
+  <div class="glass-card" style="display:flex; flex-direction:column; align-items:center; text-align:center; padding:32px 24px;">
+    <!-- Animated Ring Chart -->
+    <div class="ring-chart-container" style="width:200px; height:200px; margin-bottom:20px;">
+      <svg class="ring-svg" width="200" height="200">
+        <circle class="ring-bg" cx="100" cy="100" r="85" stroke-width="16" fill="transparent"></circle>
+        <circle id="storage-ring-circle" class="ring-fill" cx="100" cy="100" r="85" stroke-width="16" stroke="var(--accent)" fill="transparent" stroke-dasharray="534" stroke-dashoffset="534"></circle>
+      </svg>
+      <div class="ring-center-text">
+        <span style="font-size:2rem; font-weight:800;" id="storage-ring-percent">--%</span>
+        <span style="font-size:0.8rem; color:var(--text-dim);">Disk Used</span>
+      </div>
+    </div>
+
+    <div style="font-size:1.1rem; font-weight:700;" id="storage-usage-text">Calculating...</div>
+    <div style="font-size:0.82rem; color:var(--text-dim); margin-top:4px;" id="storage-free-text">...</div>
+
+    <!-- Retention Period Selector -->
+    <div style="width:100%; margin-top:28px; padding-top:20px; border-top:1px solid var(--border-glass); text-align:left;">
+      <div class="form-group">
+        <label class="form-label" for="retention-select">Snapshot Retention Period</label>
+        <select id="retention-select" class="form-select" onchange="saveRetentionSetting()">
+          <option value="7">7 Days (Strict Privacy)</option>
+          <option value="30">30 Days (Standard Enterprise)</option>
+          <option value="90">90 Days (Extended Archive)</option>
+        </select>
+        <span style="font-size:0.75rem; color:var(--text-dim); margin-top:4px;">Snapshots older than this period are automatically pruned.</span>
+      </div>
+
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-top:16px;">
+        <div>
+          <div style="font-weight:600; font-size:0.9rem;">Automatic Daily Cleanup</div>
+          <div style="font-size:0.75rem; color:var(--text-dim);">Prunes expired files from disk</div>
+        </div>
+        <input type="checkbox" id="auto-cleanup-toggle" style="width:40px; height:20px; accent-color:var(--accent); cursor:pointer;" onchange="saveRetentionSetting()">
+      </div>
+
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-top:14px;">
+        <div>
+          <div style="font-weight:600; font-size:0.9rem;">Optional Encryption at Rest</div>
+          <div style="font-size:0.75rem; color:var(--text-dim);">Encrypts new snapshots on disk (HMAC-SHA256)</div>
+        </div>
+        <input type="checkbox" id="encrypt-snapshots-toggle" style="width:40px; height:20px; accent-color:var(--accent); cursor:pointer;" onchange="saveRetentionSetting()">
+      </div>
+
+      <button class="btn btn-secondary" style="width:100%; margin-top:20px;" onclick="triggerManualCleanup()" id="btn-run-cleanup">
+        Run Storage Cleanup Now
+      </button>
+
+      {% if current_user and current_user.role == 'admin' %}
+      <div style="margin-top:24px; padding:16px; border-radius:var(--radius-sm); background:rgba(239, 68, 68, 0.08); border:1px solid rgba(239, 68, 68, 0.35);">
+        <div style="font-weight:700; font-size:0.92rem; color:#f87171; margin-bottom:4px;">Danger Zone — Full Data Reset</div>
+        <div style="font-size:0.78rem; color:var(--text-dim); margin-bottom:12px;">
+          Permanently deletes all events, alerts, snapshots, recordings, enrolled people, face samples, visitors, zones, and trained models. Admin &amp; Viewer login accounts and cameras are preserved.
+        </div>
+        <button type="button" class="btn" id="btn-open-clear-all" onclick="openClearAllModal()" style="width:100%; background:#dc2626; color:#fff; border:none; font-weight:700;">
+          Clear All Data (Admin Auth Required)
+        </button>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Right Card: Storage Breakdown -->
+  <div class="glass-card" style="padding:28px 24px;">
+    <h3 style="font-size:1.15rem; font-weight:700; margin-bottom:20px;">Storage Usage Breakdown (Images / Videos / Other)</h3>
+
+    <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:10px; margin-bottom:18px;">
+      <div style="padding:10px; background:var(--bg-glass); border:1px solid var(--border-glass); border-radius:var(--radius-sm); text-align:center;">
+        <div style="font-size:0.75rem; color:var(--text-dim);">Images</div>
+        <strong id="breakdown-images-total-mb" style="font-size:0.95rem;">-- MB</strong>
+      </div>
+      <div style="padding:10px; background:var(--bg-glass); border:1px solid var(--border-glass); border-radius:var(--radius-sm); text-align:center;">
+        <div style="font-size:0.75rem; color:var(--text-dim);">Videos</div>
+        <strong id="breakdown-videos-total-mb" style="font-size:0.95rem;">0.0 MB</strong>
+      </div>
+      <div style="padding:10px; background:var(--bg-glass); border:1px solid var(--border-glass); border-radius:var(--radius-sm); text-align:center;">
+        <div style="font-size:0.75rem; color:var(--text-dim);">Other (Models/DB)</div>
+        <strong id="breakdown-other-total-mb" style="font-size:0.95rem;">-- MB</strong>
+      </div>
+    </div>
+
+    <div style="display:flex; flex-direction:column; gap:16px;">
+      <!-- 1. Incident Snapshots -->
+      <div style="display:flex; justify-content:space-between; align-items:center; padding:14px; background:var(--bg-glass); border-radius:var(--radius-sm); border:1px solid var(--border-glass);">
+        <div style="display:flex; align-items:center; gap:12px;">
+          <div style="width:10px; height:10px; border-radius:50%; background:var(--color-alert);"></div>
+          <div>
+            <div style="font-weight:600; font-size:0.9rem;">Incident Snapshots</div>
+            <div style="font-size:0.75rem; color:var(--text-dim);" id="breakdown-snapshots-count">-- images</div>
+          </div>
+        </div>
+        <strong id="breakdown-snapshots-mb">-- MB</strong>
+      </div>
+
+      <!-- 2. Biometric Samples -->
+      <div style="display:flex; justify-content:space-between; align-items:center; padding:14px; background:var(--bg-glass); border-radius:var(--radius-sm); border:1px solid var(--border-glass);">
+        <div style="display:flex; align-items:center; gap:12px;">
+          <div style="width:10px; height:10px; border-radius:50%; background:var(--accent);"></div>
+          <div>
+            <div style="font-weight:600; font-size:0.9rem;">Face Crops & Biometric Samples</div>
+            <div style="font-size:0.75rem; color:var(--text-dim);" id="breakdown-samples-count">-- crops</div>
+          </div>
+        </div>
+        <strong id="breakdown-samples-mb">-- MB</strong>
+      </div>
+
+      <!-- 3. AI Model Checkpoints -->
+      <div style="display:flex; justify-content:space-between; align-items:center; padding:14px; background:var(--bg-glass); border-radius:var(--radius-sm); border:1px solid var(--border-glass);">
+        <div style="display:flex; align-items:center; gap:12px;">
+          <div style="width:10px; height:10px; border-radius:50%; background:var(--color-info);"></div>
+          <div>
+            <div style="font-weight:600; font-size:0.9rem;">HOG & PCA Model Checkpoints</div>
+            <div style="font-size:0.75rem; color:var(--text-dim);" id="breakdown-models-count">-- versions</div>
+          </div>
+        </div>
+        <strong id="breakdown-models-mb">-- MB</strong>
+      </div>
+
+      <!-- 4. SQLite3 Database -->
+      <div style="display:flex; justify-content:space-between; align-items:center; padding:14px; background:var(--bg-glass); border-radius:var(--radius-sm); border:1px solid var(--border-glass);">
+        <div style="display:flex; align-items:center; gap:12px;">
+          <div style="width:10px; height:10px; border-radius:50%; background:var(--color-secure);"></div>
+          <div>
+            <div style="font-weight:600; font-size:0.9rem;">SQLite3 Database (WAL mode)</div>
+            <div style="font-size:0.75rem; color:var(--text-dim);">Audit logs, events, alerts</div>
+          </div>
+        </div>
+        <strong id="breakdown-database-mb">-- MB</strong>
+      </div>
+    </div>
+  </div>
+</div>
+
+<style>
+  @media (min-width: 992px) {
+    .storage-grid {
+      grid-template-columns: 1fr 1.3fr;
+    }
+  }
+  .clear-all-modal-backdrop {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    background: rgba(5, 8, 16, 0.78);
+    backdrop-filter: blur(6px);
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+  }
+  .clear-all-modal-backdrop.open {
+    display: flex;
+  }
+</style>
+
+{% if current_user and current_user.role == 'admin' %}
+<div id="clear-all-modal" class="clear-all-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="clear-all-modal-title">
+  <div class="glass-card" style="width:100%; max-width:460px; padding:28px 24px; border:1px solid rgba(239, 68, 68, 0.45);">
+    <h3 id="clear-all-modal-title" style="font-size:1.2rem; font-weight:800; color:#f87171; margin-bottom:8px;">
+      Confirm Clear All Data
+    </h3>
+    <p style="font-size:0.84rem; color:var(--text-muted); margin-bottom:16px; line-height:1.45;">
+      This action permanently wipes all stored events, alerts, snapshots, recordings, enrolled people, biometric samples, visitors, zones, and trained models. Enter your <strong>Admin password</strong> and type <code>CLEAR ALL</code> to authenticate.
+    </p>
+
+    <div id="clear-all-error" style="display:none; background:rgba(239,68,68,0.15); border:1px solid rgba(239,68,68,0.45); color:#fca5a5; padding:10px 12px; border-radius:var(--radius-sm); font-size:0.82rem; margin-bottom:14px;"></div>
+
+    <form id="clear-all-form" onsubmit="submitClearAllData(event)">
+      <div class="form-group" style="margin-bottom:14px;">
+        <label class="form-label" for="clear-all-password">Administrator Password</label>
+        <input type="password" id="clear-all-password" class="form-input" placeholder="Enter Admin password" required autocomplete="current-password">
+      </div>
+      <div class="form-group" style="margin-bottom:18px;">
+        <label class="form-label" for="clear-all-confirm-text">Type <code>CLEAR ALL</code> to confirm</label>
+        <input type="text" id="clear-all-confirm-text" class="form-input" placeholder="CLEAR ALL" required autocomplete="off">
+      </div>
+      <div style="display:flex; gap:10px; justify-content:flex-end;">
+        <button type="button" class="btn btn-secondary" onclick="closeClearAllModal()" id="btn-cancel-clear-all">Cancel</button>
+        <button type="submit" class="btn" id="btn-confirm-clear-all" style="background:#dc2626; color:#fff; border:none; font-weight:700;">
+          Authenticate &amp; Clear All Data
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  document.addEventListener("DOMContentLoaded", () => {
+    loadStorageDetails();
+  });
+
+  async function loadStorageDetails() {
+    try {
+      const res = await fetch("/api/storage/stats");
+      const data = await res.json();
+
+      const pct = data.disk.used_pct;
+      document.getElementById("storage-ring-percent").textContent = `${pct}%`;
+      document.getElementById("storage-usage-text").textContent = `${data.disk.used_gb} GB used of ${data.disk.total_gb} GB`;
+      document.getElementById("storage-free-text").textContent = `${data.disk.free_gb} GB available storage`;
+
+      // Update Animated Ring
+      const circle = document.getElementById("storage-ring-circle");
+      const radius = circle.r.baseVal.value;
+      const circumference = 2 * Math.PI * radius;
+      const offset = circumference - (pct / 100) * circumference;
+      circle.style.strokeDasharray = `${circumference} ${circumference}`;
+      circle.style.strokeDashoffset = offset;
+
+      // Select and toggle
+      document.getElementById("retention-select").value = data.retention_days;
+      document.getElementById("auto-cleanup-toggle").checked = data.auto_cleanup_enabled;
+      const encToggle = document.getElementById("encrypt-snapshots-toggle");
+      if (encToggle) encToggle.checked = !!data.encrypt_snapshots_enabled;
+
+      // Breakdown
+      document.getElementById("breakdown-snapshots-mb").textContent = `${data.breakdown.snapshots_mb} MB`;
+      document.getElementById("breakdown-snapshots-count").textContent = `${data.breakdown.snapshots_count} images`;
+
+      document.getElementById("breakdown-samples-mb").textContent = `${data.breakdown.samples_mb} MB`;
+      document.getElementById("breakdown-samples-count").textContent = `${data.breakdown.samples_count} biometric crops`;
+
+      document.getElementById("breakdown-models-mb").textContent = `${data.breakdown.models_mb} MB`;
+      document.getElementById("breakdown-models-count").textContent = `${data.breakdown.models_count} checkpoints`;
+
+      document.getElementById("breakdown-database-mb").textContent = `${data.breakdown.database_mb} MB`;
+      const imgTot = document.getElementById("breakdown-images-total-mb");
+      const vidTot = document.getElementById("breakdown-videos-total-mb");
+      const othTot = document.getElementById("breakdown-other-total-mb");
+      if (imgTot) imgTot.textContent = `${data.breakdown.images_mb ?? 0} MB`;
+      if (vidTot) vidTot.textContent = `${data.breakdown.videos_mb ?? 0} MB`;
+      if (othTot) othTot.textContent = `${data.breakdown.other_mb ?? 0} MB`;
+    } catch (e) {
+      console.error(e);
+    }
+  }
+
+  async function saveRetentionSetting() {
+    const days = parseInt(document.getElementById("retention-select").value, 10);
+    const autoClean = document.getElementById("auto-cleanup-toggle").checked;
+    const encToggle = document.getElementById("encrypt-snapshots-toggle");
+    const encryptSnaps = encToggle ? encToggle.checked : false;
+
+    try {
+      await fetch("/api/storage/retention", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ retention_days: days, auto_cleanup: autoClean, encrypt_snapshots: encryptSnaps })
+      });
+    } catch (e) {
+      alert("Error updating retention settings.");
+    }
+  }
+
+  async function triggerManualCleanup() {
+    const btn = document.getElementById("btn-run-cleanup");
+    btn.disabled = true;
+    btn.textContent = "Pruning Expired Files...";
+
+    try {
+      const res = await fetch("/api/storage/cleanup", { method: "POST" });
+      const data = await res.json();
+      alert(data.message);
+      loadStorageDetails();
+    } catch (e) {
+      alert("Error running storage cleanup.");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Run Storage Cleanup Now";
+    }
+  }
+
+  function openClearAllModal() {
+    const modal = document.getElementById("clear-all-modal");
+    const errBox = document.getElementById("clear-all-error");
+    const pwd = document.getElementById("clear-all-password");
+    const conf = document.getElementById("clear-all-confirm-text");
+    if (errBox) { errBox.style.display = "none"; errBox.textContent = ""; }
+    if (pwd) pwd.value = "";
+    if (conf) conf.value = "";
+    if (modal) modal.classList.add("open");
+    if (pwd) pwd.focus();
+  }
+
+  function closeClearAllModal() {
+    const modal = document.getElementById("clear-all-modal");
+    if (modal) modal.classList.remove("open");
+  }
+
+  async function submitClearAllData(e) {
+    e.preventDefault();
+    const errBox = document.getElementById("clear-all-error");
+    const btn = document.getElementById("btn-confirm-clear-all");
+    const password = document.getElementById("clear-all-password").value;
+    const confirmText = document.getElementById("clear-all-confirm-text").value.trim().toUpperCase();
+
+    if (confirmText !== "CLEAR ALL") {
+      errBox.textContent = "Please type CLEAR ALL exactly to confirm.";
+      errBox.style.display = "block";
+      return;
+    }
+
+    btn.disabled = true;
+    btn.textContent = "Clearing All Data...";
+    errBox.style.display = "none";
+
+    try {
+      const res = await fetch("/api/storage/clear-all", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password, confirm: true, confirm_text: confirmText })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        errBox.textContent = data.error || data.detail || "Authentication failed.";
+        errBox.style.display = "block";
+        document.getElementById("clear-all-password").value = "";
+        return;
+      }
+      closeClearAllModal();
+      alert(data.message || "All data has been cleared.");
+      loadStorageDetails();
+    } catch (err) {
+      errBox.textContent = "Network or server error while clearing data.";
+      errBox.style.display = "block";
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Authenticate & Clear All Data";
+    }
+  }
+</script>
+{% endblock %}

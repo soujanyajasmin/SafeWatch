@@ -1,0 +1,700 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div style="margin-bottom:24px;">
+  <h1 style="font-size:1.75rem; font-weight:800; letter-spacing:-0.03em;">
+    Welcome back, {{ current_user.username if current_user else 'Admin' }} 👋
+  </h1>
+  <p style="color:var(--text-muted); font-size:0.92rem; margin-top:4px;">SafeWatch premises protection is actively running.</p>
+</div>
+
+<!-- Premises Status Hero Card with Animated Shield -->
+<div class="premises-hero-card" id="premises-status-card">
+  <div style="display:flex; align-items:center; gap:20px;">
+    <div class="shield-animation-box {% if premises_status == 'SECURE' %}secure{% else %}alert{% endif %}" id="shield-box">
+      <svg width="34" height="34" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+      </svg>
+    </div>
+    <div>
+      <div style="font-size:0.85rem; text-transform:uppercase; letter-spacing:0.06em; color:var(--text-muted); font-weight:600;">Premises Security Status</div>
+      <div style="font-size:1.6rem; font-weight:800; color:{% if premises_status == 'SECURE' %}var(--color-secure){% else %}var(--color-alert){% endif %};" id="premises-status-text">
+        {{ premises_status }}
+      </div>
+      <div style="font-size:0.85rem; color:var(--text-dim); margin-top:2px;" id="premises-status-desc">
+        {% if premises_status == 'SECURE' %}All perimeter zones, facial verifications, and sensors normal.{% else %}Active security breach or unauthorized person present.{% endif %}
+      </div>
+    </div>
+  </div>
+
+  <div style="display:flex; gap:12px; align-items:center;">
+    <button type="button" class="btn btn-primary" id="dashboard-hero-live-btn" data-camera-id="{{ primary_camera.id if primary_camera else 1 }}" onclick="startDashboardLive()">
+      <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M23 7l-7 5 7 5V7z"></path><rect x="1" y="5" width="15" height="14" rx="2" ry="2"></rect></svg>
+      <span>Start Live</span>
+    </button>
+  </div>
+</div>
+
+<section class="glass-card" style="margin:20px 0;" aria-labelledby="camera-hours-title">
+  <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap;">
+    <div>
+      <h2 id="camera-hours-title" style="font-size:1.05rem; font-weight:700;">Camera On Hours</h2>
+      <p style="font-size:0.82rem; color:var(--text-muted);">Daily operating time for the last seven days</p>
+    </div>
+    <a href="{{ url_for('calendar_view') }}" class="btn btn-secondary">View Calendar</a>
+  </div>
+  <div id="dashboard-camera-hours" style="display:grid; grid-template-columns:repeat(auto-fit,minmax(110px,1fr)); gap:10px; margin-top:14px;">
+    <span style="color:var(--text-dim);">Loading camera hours...</span>
+  </div>
+</section>
+
+<!-- Stat Cards Grid with Count-up Animation -->
+<div class="stat-grid">
+  <!-- 1. Enrolled People -->
+  <div class="stat-card" id="card-stat-people">
+    <div class="stat-header">
+      <span>Enrolled People</span>
+      <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle></svg>
+    </div>
+    <div class="stat-value" id="people-count-stat" data-count-target="{{ people_count }}">{{ people_count }}</div>
+    <div class="stat-trend trend-up">
+      <span>Authorized</span>
+    </div>
+  </div>
+
+  <!-- 2. Active Alerts -->
+  <div class="stat-card" id="card-stat-alerts">
+    <div class="stat-header">
+      <span>Active Alerts</span>
+      <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path></svg>
+    </div>
+    <div class="stat-value" id="active-alerts-stat" data-count-target="{{ active_alerts }}">{{ active_alerts }}</div>
+    <div class="stat-trend {% if active_alerts > 0 %}trend-down{% else %}trend-up{% endif %}">
+      <span>{% if active_alerts > 0 %}{{ active_alerts }} Action Required{% else %}Zero Alerts{% endif %}</span>
+    </div>
+  </div>
+
+  <!-- 3. Cameras Online -->
+  <div class="stat-card" id="card-stat-cameras">
+    <div class="stat-header">
+      <span>Cameras Online</span>
+      <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"></path><circle cx="12" cy="13" r="3"></circle></svg>
+    </div>
+    <div class="stat-value" id="cameras-online-stat" data-count-target="{{ cameras_online }}">{{ cameras_online }}</div>
+    <div class="stat-trend trend-up">
+      <span>100% Operational</span>
+    </div>
+  </div>
+
+  <!-- 4. Incidents Today -->
+  <div class="stat-card" id="card-stat-incidents">
+    <div class="stat-header">
+      <span>Incidents Today</span>
+      <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
+    </div>
+    <div class="stat-value" id="incidents-today-stat" data-count-target="{{ incidents_today }}">{{ incidents_today }}</div>
+    <div class="stat-trend trend-up">
+      <span>+{{ incidents_today }} Logged</span>
+    </div>
+  </div>
+
+  <!-- 5. Vehicles Detected -->
+  <div class="stat-card" id="card-stat-vehicles">
+    <div class="stat-header">
+      <span>Vehicles</span>
+      <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="1" y="3" width="15" height="13"></rect><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"></polygon><circle cx="5.5" cy="18.5" r="2.5"></circle><circle cx="18.5" cy="18.5" r="2.5"></circle></svg>
+    </div>
+    <div class="stat-value" id="vehicles-count-stat" data-count-target="{{ vehicles_count|default(0) }}">{{ vehicles_count|default(0) }}</div>
+    <div class="stat-trend trend-up">
+      <span>+{{ vehicles_count|default(0) }} Today</span>
+    </div>
+  </div>
+
+  <!-- 6. Animals Detected -->
+  <div class="stat-card" id="card-stat-animals">
+    <div class="stat-header">
+      <span>Animals</span>
+      <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="4" r="2"></circle><circle cx="18" cy="8" r="2"></circle><circle cx="20" cy="16" r="2"></circle><path d="M9 10a5 5 0 0 1 5 5v3.5a3.5 3.5 0 0 1-6.84 1.045Q6.52 17.48 4.46 16.84A3.5 3.5 0 0 1 5.5 10Z"></path></svg>
+    </div>
+    <div class="stat-value" id="animals-count-stat" data-count-target="{{ animals_count|default(0) }}">{{ animals_count|default(0) }}</div>
+    <div class="stat-trend trend-up">
+      <span>+{{ animals_count|default(0) }} Today</span>
+    </div>
+  </div>
+
+  <!-- 7. System Health -->
+  <div class="stat-card" id="card-stat-health">
+    <div class="stat-header">
+      <span>System Health</span>
+      <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline></svg>
+    </div>
+    <div style="display:flex; align-items:baseline; gap:2px;">
+      <div class="stat-value" id="system-health-stat" data-count-target="{{ system_health|default(100) }}">{{ system_health|default(100) }}</div>
+      <span style="font-size:1.1rem; font-weight:700; color:var(--text-muted);">%</span>
+    </div>
+    <div class="stat-trend trend-up">
+      <span>+0.2% Optimal</span>
+    </div>
+  </div>
+</div>
+
+<!-- Main Two-Column Layout -->
+<div style="display:grid; grid-template-columns:1fr; gap:24px;" class="dashboard-columns-grid">
+  <!-- Left Column: Camera Preview & Quick Actions -->
+  <div style="display:flex; flex-direction:column; gap:24px;">
+    <!-- Live Camera Preview Card -->
+    <div class="glass-card" style="padding:0; overflow:hidden;" id="dashboard-preview-card">
+      <div style="padding:16px 20px; border-bottom:1px solid var(--border-glass); display:flex; justify-content:space-between; align-items:center;">
+        <div style="display:flex; align-items:center; gap:8px;">
+          <span style="display:inline-block; width:8px; height:8px; border-radius:50%; background:#ef4444; animation:pulse-border 1.5s infinite;"></span>
+          <span style="font-weight:700; font-size:0.95rem;">Primary Camera Stream</span>
+        </div>
+        <a href="{{ url_for('live_monitor_view') }}" style="font-size:0.85rem; color:var(--accent); text-decoration:none; font-weight:600;">Expand Fullscreen →</a>
+      </div>
+      <div class="stream-viewport" style="border-radius:0; border:none; max-height:400px;">
+          <img src="/stream/{{ primary_camera.id if primary_camera else 'live' }}" class="stream-img" id="dashboard-stream-img" alt="SafeWatch Live Feed">
+      </div>
+    </div>
+
+    <!-- Quick Actions Panel -->
+    <div class="glass-card">
+      <h3 style="font-size:1.05rem; font-weight:700; margin-bottom:14px;">Quick Actions</h3>
+      <div style="display:grid; grid-template-columns:repeat(2, 1fr); gap:12px;" class="quick-actions-grid">
+        <a href="{{ url_for('live_monitor_view') }}" class="btn btn-secondary" style="justify-content:flex-start; padding:12px;">
+          <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M23 7l-7 5 7 5V7z"></path><rect x="1" y="5" width="15" height="14" rx="2" ry="2"></rect></svg>
+          <span>Live View</span>
+        </a>
+        <a href="{{ url_for('camera_settings_view') }}" class="btn btn-secondary" style="justify-content:flex-start; padding:12px;">
+          <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polygon points="12 2 2 7 12 12 22 7 12 2"></polygon><polyline points="2 17 12 22 22 17"></polyline><polyline points="2 12 12 17 22 12"></polyline></svg>
+          <span>Zone Map</span>
+        </a>
+        <a href="{{ url_for('reports_view') }}" class="btn btn-secondary" style="justify-content:flex-start; padding:12px;">
+          <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>
+          <span>Reports</span>
+        </a>
+        <a href="{{ url_for('people_view') }}" class="btn btn-secondary" style="justify-content:flex-start; padding:12px;">
+          <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="8.5" cy="7" r="4"></circle><line x1="20" y1="8" x2="20" y2="14"></line><line x1="23" y1="11" x2="17" y2="11"></line></svg>
+          <span>Access & Enroll</span>
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Right Column: Recent Activity & Alerts List -->
+  <div class="glass-card" style="height:fit-content;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
+      <h3 style="font-size:1.05rem; font-weight:700;">Recent Activity & Alerts</h3>
+      <a href="{{ url_for('alerts_view') }}" style="font-size:0.85rem; color:var(--accent); text-decoration:none; font-weight:600;">View All Alerts</a>
+    </div>
+
+    <div style="display:flex; flex-direction:column; gap:12px;" id="dashboard-recent-alerts-list">
+      {% if recent_alerts %}
+        {% for a in recent_alerts %}
+        <div style="display:flex; align-items:center; gap:14px; padding:12px; background:var(--bg-glass); border-radius:var(--radius-sm); border:1px solid var(--border-glass);">
+          <img src="{{ a.snapshot_path }}" style="width:48px; height:48px; border-radius:8px; object-fit:cover;" onerror="this.src='/static/img/default_avatar.png'" alt="Alert snapshot">
+          <div style="flex:1;">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <span style="font-weight:700; font-size:0.88rem; color:{% if a.severity == 'critical' %}#ef4444{% else %}var(--color-warn){% endif %};">
+                {{ a.details }}
+              </span>
+              <span style="font-size:0.75rem; color:var(--text-dim);">{{ a.created_at[:16].replace('T', ' ') }}</span>
+            </div>
+            <div style="font-size:0.8rem; color:var(--text-muted); margin-top:2px;">
+              Camera: {{ a.camera_name or 'Primary Camera' }} | Severity: <span style="text-transform:capitalize;">{{ a.severity }}</span>
+            </div>
+          </div>
+          <a href="{{ url_for('person_details_view', event_id=a.event_id) }}" class="btn btn-secondary" style="padding:6px 10px; font-size:0.78rem;">Details</a>
+        </div>
+        {% endfor %}
+      {% else %}
+        <div style="text-align:center; padding:32px 16px; color:var(--text-dim); font-size:0.9rem;">
+          No active alerts. The premises are secure.
+        </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<!-- ==================================================================================
+     DEEP LEARNING AI STUDIO, EVALUATION VISUALIZATION, INSIGHTS & MEDIA IDENTIFICATION
+     ================================================================================== -->
+<div id="dl-studio-root" style="margin-top:28px; display:flex; flex-direction:column; gap:24px;">
+
+  <!-- Quick Jump Navigation Bar for Admin Dashboard Deep Learning Modules -->
+  <div class="glass-card" style="padding:14px 20px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; border:1px solid rgba(59,130,246,0.4); background:linear-gradient(90deg, rgba(30,58,138,0.28), rgba(15,23,42,0.9));">
+    <div>
+      <div style="font-size:0.74rem; text-transform:uppercase; letter-spacing:0.08em; color:#60a5fa; font-weight:800;">SafeWatch Deep Learning Command Center</div>
+      <div style="font-size:1.1rem; font-weight:800; color:var(--text-main);" id="dl-onnx-engine-badge">ONNX Runtime Active · YuNet + SFace 128-D + CLAHE-HOG-PCA (176-D Hybrid)</div>
+    </div>
+    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+      <a href="#dl-input-studio-panel" class="btn btn-secondary" style="padding:6px 12px; font-size:0.78rem;">1. DL Input Studio</a>
+      <a href="#dl-evaluation-viz-panel" class="btn btn-secondary" style="padding:6px 12px; font-size:0.78rem;">2. Model Evaluation</a>
+      <a href="#dl-insights-viz-panel" class="btn btn-secondary" style="padding:6px 12px; font-size:0.78rem;">3. Member & Visitor Insights</a>
+      <a href="#dl-media-upload-panel" class="btn btn-primary" style="padding:6px 12px; font-size:0.78rem;">4. Upload Video / Image ID</a>
+    </div>
+  </div>
+
+  <!-- 1. DEEP LEARNING INPUT & HYPERPARAMETER CONFIGURATION PANEL -->
+  <section class="glass-card" id="dl-input-studio-panel" style="padding:22px;">
+    <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px; margin-bottom:18px;">
+      <div>
+        <span style="font-size:0.72rem; text-transform:uppercase; letter-spacing:0.07em; color:var(--accent); font-weight:800;">Module 1 · Deep Learning Input & Hyperparameter Studio</span>
+        <h2 style="font-size:1.25rem; font-weight:800; margin-top:2px;">Deep Learning Architecture & Open-Set Fusion Inputs</h2>
+        <p style="font-size:0.84rem; color:var(--text-muted); margin-top:2px;">Configure the YuNet 5-Point CNN detector, SFace 128-D Hypersphere recognizer, hybrid feature fusion weights ($\alpha / \beta$), and open-set verification gates.</p>
+      </div>
+      <button type="button" class="btn btn-secondary" id="btn-run-live-evaluation" style="padding:8px 14px; font-size:0.82rem;">
+        ⚡ Run Live Benchmark Evaluation
+      </button>
+    </div>
+
+    <form id="dl-input-config-form">
+      <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(230px, 1fr)); gap:14px;">
+        <label style="display:grid; gap:6px; font-size:0.82rem;">
+          <span style="font-weight:700; color:var(--text-muted);">Face Detector Backbone</span>
+          <select class="form-input" id="dl-input-detector">
+            <option value="yunet_haar_hybrid">YuNet Deep CNN + Haar Dual-Stage (Recommended)</option>
+            <option value="yunet_only">YuNet ONNX 5-Point Landmark CNN Only</option>
+            <option value="haar_cascade">CLAHE + Haar Cascade Only</option>
+          </select>
+        </label>
+
+        <label style="display:grid; gap:6px; font-size:0.82rem;">
+          <span style="font-weight:700; color:var(--text-muted);">Face Recognizer Backbone</span>
+          <select class="form-input" id="dl-input-recognizer">
+            <option value="hybrid_sface_hog_pca_mlp">Hybrid SFace 128-D + CLAHE-HOG-PCA 48-D + MLP (176-D)</option>
+            <option value="sface_hypersphere">Pure SFace 128-D Hypersphere CNN</option>
+            <option value="hog_pca_mlp">Classical CLAHE-HOG-PCA + Backprop MLP</option>
+          </select>
+        </label>
+
+        <label style="display:grid; gap:6px; font-size:0.82rem;">
+          <span style="font-weight:700; color:var(--text-muted);">Softmax Confidence Threshold ($\tau_p$)</span>
+          <input type="number" step="0.01" min="0.30" max="0.99" value="0.70" class="form-input" id="dl-input-conf-thresh">
+        </label>
+
+        <label style="display:grid; gap:6px; font-size:0.82rem;">
+          <span style="font-weight:700; color:var(--text-muted);">SFace Cosine Similarity Gate ($\tau_{\cos}$)</span>
+          <input type="number" step="0.01" min="0.20" max="0.90" value="0.38" class="form-input" id="dl-input-cos-thresh">
+        </label>
+
+        <label style="display:grid; gap:6px; font-size:0.82rem;">
+          <span style="font-weight:700; color:var(--text-muted);">PCA Subspace Distance Gate ($\tau_d$)</span>
+          <input type="number" step="0.5" min="3.0" max="50.0" value="15.0" class="form-input" id="dl-input-pca-thresh">
+        </label>
+
+        <label style="display:grid; gap:6px; font-size:0.82rem;">
+          <span style="font-weight:700; color:var(--text-muted);">Temporal Multi-Frame Voting ($N$)</span>
+          <input type="number" step="1" min="1" max="20" value="5" class="form-input" id="dl-input-voting-frames">
+        </label>
+
+        <label style="display:grid; gap:6px; font-size:0.82rem;">
+          <span style="font-weight:700; color:var(--text-muted);">CLAHE Contrast Clip Limit</span>
+          <input type="number" step="0.1" min="1.0" max="5.0" value="2.0" class="form-input" id="dl-input-clahe-clip">
+        </label>
+
+        <label style="display:grid; gap:6px; font-size:0.82rem;">
+          <span style="font-weight:700; color:var(--text-muted);">Pyramid Scale Factor / NMS Neighbors</span>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+            <input type="number" step="0.01" min="1.05" max="1.50" value="1.10" class="form-input" id="dl-input-scale-factor" title="Scale Factor">
+            <input type="number" step="1" min="2" max="12" value="5" class="form-input" id="dl-input-min-neighbors" title="Min Neighbors">
+          </div>
+        </label>
+      </div>
+
+      <!-- Hybrid Feature Fusion Weight Slider -->
+      <div style="margin-top:16px; padding:14px 16px; border-radius:10px; background:rgba(15,23,42,0.65); border:1px solid var(--border-glass);">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+          <span style="font-size:0.84rem; font-weight:700;">176-D Hybrid Embedding Fusion Balance: $v_{\text{hybrid}} = [\alpha \cdot \hat{e}_{\text{SFace}} \;\|\; \beta \cdot \hat{z}_{\text{PCA}}]$</span>
+          <div style="font-size:0.8rem; display:flex; gap:14px;">
+            <span>Deep SFace 128-D ($\alpha$): <strong style="color:#3b82f6;" id="dl-alpha-val">85% (0.85)</strong></span>
+            <span>Geometric HOG-PCA 48-D ($\beta$): <strong style="color:#10b981;" id="dl-beta-val">15% (0.15)</strong></span>
+          </div>
+        </div>
+        <input type="range" id="dl-input-alpha" min="0.50" max="1.00" step="0.05" value="0.85" style="width:100%; accent-color:#3b82f6; cursor:pointer;">
+        <div style="width:100%; height:8px; background:rgba(16,185,129,0.35); border-radius:999px; overflow:hidden; margin-top:6px;">
+          <div id="dl-fusion-bar-fill" style="width:85%; height:100%; background:linear-gradient(90deg, #3b82f6, #6366f1);"></div>
+        </div>
+      </div>
+
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-top:16px;">
+        <div id="dl-config-save-status" style="font-size:0.82rem; color:var(--text-muted);">Ready to apply Deep Learning configuration to live camera & media pipeline.</div>
+        <button type="submit" class="btn btn-primary" id="btn-save-dl-config" style="padding:10px 20px;">
+          Apply Deep Learning Inputs Live
+        </button>
+      </div>
+    </form>
+  </section>
+
+  <!-- 2. MODEL EVALUATION VISUALIZATION SUITE -->
+  <section class="glass-card" id="dl-evaluation-viz-panel" style="padding:22px;">
+    <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px; margin-bottom:16px;">
+      <div>
+        <span style="font-size:0.72rem; text-transform:uppercase; letter-spacing:0.07em; color:#10b981; font-weight:800;">Module 2 · Model Evaluation Visualization</span>
+        <h2 style="font-size:1.25rem; font-weight:800; margin-top:2px;">Empirical Benchmark, ROC Curve & Open-Set Confusion Matrix</h2>
+        <p style="font-size:0.84rem; color:var(--text-muted); margin-top:2px;" id="dl-eval-run-status">Evaluated on AT&T/ORL Faces (400 images) and LFW Unconstrained Faces (500 images) + Live Enrolled Gallery.</p>
+      </div>
+      <a href="{{ url_for('models_view') }}" class="btn btn-secondary" style="padding:7px 14px; font-size:0.8rem;">Open Model Versions →</a>
+    </div>
+
+    <!-- Evaluation KPI Strip -->
+    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:12px; margin-bottom:20px;">
+      <div style="padding:12px 14px; border-radius:10px; background:rgba(16,185,129,0.10); border:1px solid rgba(16,185,129,0.3);">
+        <div style="font-size:0.74rem; color:var(--text-muted);">Open-Set Accuracy</div>
+        <div style="font-size:1.35rem; font-weight:800; color:#10b981;" id="eval-kpi-openset">99.31%</div>
+      </div>
+      <div style="padding:12px 14px; border-radius:10px; background:rgba(59,130,246,0.10); border:1px solid rgba(59,130,246,0.3);">
+        <div style="font-size:0.74rem; color:var(--text-muted);">Closed-Set Rank-1</div>
+        <div style="font-size:1.35rem; font-weight:800; color:#60a5fa;" id="eval-kpi-closedset">100.00%</div>
+      </div>
+      <div style="padding:12px 14px; border-radius:10px; background:rgba(16,185,129,0.10); border:1px solid rgba(16,185,129,0.3);">
+        <div style="font-size:0.74rem; color:var(--text-muted);">Impostor FAR</div>
+        <div style="font-size:1.35rem; font-weight:800; color:#10b981;" id="eval-kpi-far">0.00%</div>
+      </div>
+      <div style="padding:12px 14px; border-radius:10px; background:rgba(139,92,246,0.10); border:1px solid rgba(139,92,246,0.3);">
+        <div style="font-size:0.74rem; color:var(--text-muted);">Macro F1-Score</div>
+        <div style="font-size:1.35rem; font-weight:800; color:#a78bfa;" id="eval-kpi-f1">99.65%</div>
+      </div>
+      <div style="padding:12px 14px; border-radius:10px; background:rgba(59,130,246,0.10); border:1px solid rgba(59,130,246,0.3);">
+        <div style="font-size:0.74rem; color:var(--text-muted);">ROC Area Under Curve</div>
+        <div style="font-size:1.35rem; font-weight:800; color:#60a5fa;" id="eval-kpi-auc">0.9994</div>
+      </div>
+      <div style="padding:12px 14px; border-radius:10px; background:rgba(245,158,11,0.10); border:1px solid rgba(245,158,11,0.3);">
+        <div style="font-size:0.74rem; color:var(--text-muted);">Inference Latency</div>
+        <div style="font-size:1.35rem; font-weight:800; color:#fbbf24;" id="eval-kpi-latency">9.97 ms</div>
+      </div>
+    </div>
+
+    <!-- Charts Row: Architecture Bar Chart + ROC Curve + Confusion Matrix -->
+    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(320px, 1fr)); gap:18px; margin-bottom:18px;">
+      <!-- Chart 1: Architecture Comparison -->
+      <div style="padding:14px; border-radius:12px; background:rgba(15,23,42,0.5); border:1px solid var(--border-glass);">
+        <div style="font-size:0.86rem; font-weight:700; margin-bottom:10px;">Architecture Benchmark Comparison</div>
+        <canvas id="chart-arch-benchmark" width="460" height="240" style="width:100%; height:auto; border-radius:8px;"></canvas>
+      </div>
+
+      <!-- Chart 2: ROC Curve -->
+      <div style="padding:14px; border-radius:12px; background:rgba(15,23,42,0.5); border:1px solid var(--border-glass);">
+        <div style="font-size:0.86rem; font-weight:700; margin-bottom:10px;">Open-Set Verification ROC Curve (TPR vs FAR)</div>
+        <canvas id="chart-roc-curve" width="460" height="240" style="width:100%; height:auto; border-radius:8px;"></canvas>
+      </div>
+
+      <!-- Chart 3: Open-Set Confusion Matrix Heatmap -->
+      <div style="padding:14px; border-radius:12px; background:rgba(15,23,42,0.5); border:1px solid var(--border-glass); display:flex; flex-direction:column; justify-content:space-between;">
+        <div style="font-size:0.86rem; font-weight:700; margin-bottom:10px;">Open-Set Confusion Matrix (Dual-Gate Verifier)</div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+          <div style="padding:14px; border-radius:10px; background:rgba(16,185,129,0.22); border:1px solid rgba(16,185,129,0.5); text-align:center;">
+            <div style="font-size:0.72rem; color:#a7f3d0; text-transform:uppercase; font-weight:700;">True Positive (Known ID)</div>
+            <div style="font-size:1.55rem; font-weight:800; color:#10b981; margin-top:4px;" id="cm-cell-tp">285</div>
+            <div style="font-size:0.72rem; color:var(--text-muted);">Correctly Authorized</div>
+          </div>
+          <div style="padding:14px; border-radius:10px; background:rgba(59,130,246,0.12); border:1px solid rgba(59,130,246,0.35); text-align:center;">
+            <div style="font-size:0.72rem; color:#93c5fd; text-transform:uppercase; font-weight:700;">False Positive (Impostor FAR)</div>
+            <div style="font-size:1.55rem; font-weight:800; color:#60a5fa; margin-top:4px;" id="cm-cell-fp">0</div>
+            <div style="font-size:0.72rem; color:var(--text-muted);">0.00% False Intruder Accept</div>
+          </div>
+          <div style="padding:14px; border-radius:10px; background:rgba(245,158,11,0.15); border:1px solid rgba(245,158,11,0.4); text-align:center;">
+            <div style="font-size:0.72rem; color:#fde68a; text-transform:uppercase; font-weight:700;">False Negative (FRR)</div>
+            <div style="font-size:1.55rem; font-weight:800; color:#fbbf24; margin-top:4px;" id="cm-cell-fn">2</div>
+            <div style="font-size:0.72rem; color:var(--text-muted);">Strict Gate Rejection</div>
+          </div>
+          <div style="padding:14px; border-radius:10px; background:rgba(16,185,129,0.22); border:1px solid rgba(16,185,129,0.5); text-align:center;">
+            <div style="font-size:0.72rem; color:#a7f3d0; text-transform:uppercase; font-weight:700;">True Negative (Unknown)</div>
+            <div style="font-size:1.55rem; font-weight:800; color:#10b981; margin-top:4px;" id="cm-cell-tn">290</div>
+            <div style="font-size:0.72rem; color:var(--text-muted);">Impostors Blocked</div>
+          </div>
+        </div>
+        <div style="display:flex; justify-content:space-between; font-size:0.78rem; color:var(--text-muted); margin-top:10px; padding-top:8px; border-top:1px solid var(--border-glass);">
+          <span>Precision: <strong style="color:#10b981;" id="cm-metric-precision">100.00%</strong></span>
+          <span>Recall (TAR): <strong style="color:#60a5fa;" id="cm-metric-recall">99.30%</strong></span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tabular Comparison -->
+    <div style="overflow-x:auto;">
+      <table style="width:100%; border-collapse:collapse; font-size:0.82rem;">
+        <thead>
+          <tr style="border-bottom:1px solid var(--border-glass); color:var(--text-muted); text-align:left;">
+            <th style="padding:10px;">Model Architecture</th>
+            <th style="padding:10px;">AT&amp;T Accuracy</th>
+            <th style="padding:10px;">LFW Open-Set</th>
+            <th style="padding:10px;">LFW Closed-Set</th>
+            <th style="padding:10px;">Impostor FAR</th>
+            <th style="padding:10px;">Macro F1</th>
+            <th style="padding:10px;">Latency / Face</th>
+          </tr>
+        </thead>
+        <tbody id="eval-comparison-tbody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- 3. DASHBOARD INSIGHTS VISUALIZATION: VISITORS & APARTMENT MEMBERS -->
+  <section class="glass-card" id="dl-insights-viz-panel" style="padding:22px;">
+    <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px; margin-bottom:16px;">
+      <div>
+        <span style="font-size:0.72rem; text-transform:uppercase; letter-spacing:0.07em; color:#a78bfa; font-weight:800;">Module 3 · Community & Access Analytics</span>
+        <h2 style="font-size:1.25rem; font-weight:800; margin-top:2px;">Visitors &amp; Apartment Members Insights Visualization</h2>
+        <p style="font-size:0.84rem; color:var(--text-muted); margin-top:2px;">Real-time demographic-free breakdown of Apartment Owners, Tenants, Family Members, Staff, and Time-Bounded Visitors across blocks and flats.</p>
+      </div>
+      <div style="display:flex; gap:8px;">
+        <a href="{{ url_for('people_view') }}" class="btn btn-secondary" style="padding:7px 12px; font-size:0.8rem;">Manage People</a>
+        {% if current_user and current_user.role == 'admin' %}
+        <a href="{{ url_for('visitors_view') }}" class="btn btn-primary" style="padding:7px 12px; font-size:0.8rem;">Pre-Approve Visitor</a>
+        {% endif %}
+      </div>
+    </div>
+
+    <!-- Visitor Lifecycle Summary Pills -->
+    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:12px; margin-bottom:18px;">
+      <div style="padding:12px 16px; border-radius:10px; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.35);">
+        <div style="font-size:0.75rem; color:var(--text-muted);">Active Visitors on Premises</div>
+        <div style="font-size:1.4rem; font-weight:800; color:#10b981;" id="insight-active-visitors">0</div>
+      </div>
+      <div style="padding:12px 16px; border-radius:10px; background:rgba(59,130,246,0.12); border:1px solid rgba(59,130,246,0.35);">
+        <div style="font-size:0.75rem; color:var(--text-muted);">Pre-Approved Upcoming Visitors</div>
+        <div style="font-size:1.4rem; font-weight:800; color:#60a5fa;" id="insight-preapproved-visitors">0</div>
+      </div>
+      <div style="padding:12px 16px; border-radius:10px; background:rgba(245,158,11,0.12); border:1px solid rgba(245,158,11,0.35);">
+        <div style="font-size:0.75rem; color:var(--text-muted);">Expired Visitor Passes</div>
+        <div style="font-size:1.4rem; font-weight:800; color:#fbbf24;" id="insight-expired-visitors">0</div>
+      </div>
+      <div style="padding:12px 16px; border-radius:10px; background:rgba(139,92,246,0.12); border:1px solid rgba(139,92,246,0.35);">
+        <div style="font-size:0.75rem; color:var(--text-muted);">Checked-Out / Revoked Passes</div>
+        <div style="font-size:1.4rem; font-weight:800; color:#a78bfa;" id="insight-checkedout-visitors">0</div>
+      </div>
+    </div>
+
+    <!-- 3 Visual Charts Row: Category Donut + Block Occupancy + 7-Day Sightings Curve -->
+    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); gap:18px; margin-bottom:20px;">
+      <!-- Donut: Residents vs Visitors Category Distribution -->
+      <div style="padding:14px; border-radius:12px; background:rgba(15,23,42,0.5); border:1px solid var(--border-glass);">
+        <div style="font-size:0.86rem; font-weight:700; margin-bottom:10px;">Apartment Members &amp; Visitors by Category</div>
+        <div style="display:grid; grid-template-columns:165px 1fr; gap:12px; align-items:center;">
+          <canvas id="chart-category-donut" width="165" height="165"></canvas>
+          <div id="chart-category-legend"></div>
+        </div>
+      </div>
+
+      <!-- Bar Chart: Block Distribution -->
+      <div style="padding:14px; border-radius:12px; background:rgba(15,23,42,0.5); border:1px solid var(--border-glass);">
+        <div style="font-size:0.86rem; font-weight:700; margin-bottom:10px;">Block-Wise Resident &amp; Visitor Distribution</div>
+        <canvas id="chart-block-occupancy" width="420" height="185" style="width:100%; height:auto; border-radius:8px;"></canvas>
+      </div>
+
+      <!-- 7-Day Activity Curve -->
+      <div style="padding:14px; border-radius:12px; background:rgba(15,23,42,0.5); border:1px solid var(--border-glass);">
+        <div style="font-size:0.86rem; font-weight:700; margin-bottom:10px;">7-Day Access Sightings (Members vs Visitors vs Alerts)</div>
+        <canvas id="chart-activity-trend" width="440" height="185" style="width:100%; height:auto; border-radius:8px;"></canvas>
+      </div>
+    </div>
+
+    <!-- Direct Apartment Member & Visitor Enrollment (Block & Flat Number Registration) -->
+    <div style="margin-bottom:22px; padding:18px; border-radius:12px; background:rgba(15,23,42,0.68); border:1px solid rgba(59,130,246,0.45);">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+        <div>
+          <span style="font-size:0.72rem; text-transform:uppercase; letter-spacing:0.06em; color:#60a5fa; font-weight:800;">Apartment Member &amp; Flat Registration</span>
+          <h3 style="font-size:1.05rem; font-weight:800; margin-top:2px;">Enroll Apartment Member with Block Number, Flat Number &amp; Face Photo</h3>
+        </div>
+        <a href="{{ url_for('people_view') }}" class="btn btn-secondary" style="padding:6px 12px; font-size:0.78rem;">Open Full People Directory →</a>
+      </div>
+
+      <form id="dl-enroll-member-form">
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(185px, 1fr)); gap:12px; align-items:end;">
+          <label style="display:grid; gap:5px; font-size:0.8rem;">
+            <span style="font-weight:700; color:var(--text-muted);">Member Full Name *</span>
+            <input type="text" class="form-input" id="dl-enroll-name" placeholder="e.g. Rajesh Sharma" required>
+          </label>
+
+          <label style="display:grid; gap:5px; font-size:0.8rem;">
+            <span style="font-weight:700; color:var(--text-muted);">Member Category *</span>
+            <select class="form-input" id="dl-enroll-category">
+              <option value="Owner">Owner (Apartment Member)</option>
+              <option value="Tenant">Tenant (Apartment Member)</option>
+              <option value="Family Member">Family Member</option>
+              <option value="Staff">Building Staff</option>
+              <option value="Visitor">Approved Visitor</option>
+            </select>
+          </label>
+
+          <label style="display:grid; gap:5px; font-size:0.8rem;">
+            <span style="font-weight:700; color:var(--text-muted);">Block Number *</span>
+            <input type="text" class="form-input" id="dl-enroll-block" list="dl-block-options" placeholder="e.g. A, B, C, D" value="A" required>
+            <datalist id="dl-block-options">
+              <option value="A">Block A</option>
+              <option value="B">Block B</option>
+              <option value="C">Block C</option>
+              <option value="D">Block D</option>
+            </datalist>
+          </label>
+
+          <label style="display:grid; gap:5px; font-size:0.8rem;">
+            <span style="font-weight:700; color:var(--text-muted);">Flat / Door Number *</span>
+            <input type="text" class="form-input" id="dl-enroll-flat" placeholder="e.g. 101, 204, 302" required>
+          </label>
+
+          <label style="display:grid; gap:5px; font-size:0.8rem;">
+            <span style="font-weight:700; color:var(--text-muted);">Phone Number</span>
+            <input type="tel" class="form-input" id="dl-enroll-phone" placeholder="e.g. +91 9876543210">
+          </label>
+
+          <label style="display:grid; gap:5px; font-size:0.8rem;">
+            <span style="font-weight:700; color:var(--text-muted);">Face Photo(s) for AI ID</span>
+            <input type="file" class="form-input" id="dl-enroll-photos" accept="image/*,.jpg,.jpeg,.png,.webp" multiple style="padding:7px;">
+          </label>
+        </div>
+
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-top:14px;">
+          <div id="dl-enroll-member-status" style="font-size:0.82rem; color:var(--text-muted);">
+            Enter the member's Name, Block Number, Flat Number, and optional face photo(s) to enroll them immediately.
+          </div>
+          <button type="submit" class="btn btn-primary" id="btn-dl-enroll-member" style="padding:9px 18px; font-size:0.85rem;">
+            + Enroll Apartment Member (Block &amp; Flat)
+          </button>
+        </div>
+      </form>
+    </div>
+
+    <!-- Filterable Apartment Member & Visitor Insights Table -->
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
+      <h3 style="font-size:0.96rem; font-weight:700;">Enrolled Apartment Members &amp; Visitors Directory (with Block &amp; Flat Number)</h3>
+      <div style="display:flex; gap:6px;">
+        <button type="button" class="btn btn-secondary active" data-roster-filter="all" style="padding:5px 12px; font-size:0.76rem;">All Profiles</button>
+        <button type="button" class="btn btn-secondary" data-roster-filter="members" style="padding:5px 12px; font-size:0.76rem;">Apartment Members Only</button>
+        <button type="button" class="btn btn-secondary" data-roster-filter="visitors" style="padding:5px 12px; font-size:0.76rem;">Visitors Only</button>
+      </div>
+    </div>
+    <div style="overflow-x:auto; max-height:320px;">
+      <table style="width:100%; border-collapse:collapse; font-size:0.8rem;">
+        <thead>
+          <tr style="border-bottom:1px solid var(--border-glass); color:var(--text-muted); text-align:left;">
+            <th style="padding:9px 10px;">Member Name</th>
+            <th style="padding:9px 10px;">Category</th>
+            <th style="padding:9px 10px;">Block Number</th>
+            <th style="padding:9px 10px;">Flat Number</th>
+            <th style="padding:9px 10px;">Phone</th>
+            <th style="padding:9px 10px;">Biometric Samples</th>
+            <th style="padding:9px 10px;">Access Status</th>
+            <th style="padding:9px 10px;">Actions</th>
+          </tr>
+        </thead>
+        <tbody id="insights-roster-tbody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- 4. UPLOAD VIDEO & IMAGE FOR PERSON IDENTIFICATION + OUTPUT STORAGE -->
+  <section class="glass-card" id="dl-media-upload-panel" style="padding:22px;">
+    <div style="margin-bottom:16px;">
+      <span style="font-size:0.72rem; text-transform:uppercase; letter-spacing:0.07em; color:#3b82f6; font-weight:800;">Module 4 · Media Forensic Identification &amp; Output Archive</span>
+      <h2 style="font-size:1.25rem; font-weight:800; margin-top:2px;">Upload Video or Image to Identify People &amp; Store Annotated Output</h2>
+      <p style="font-size:0.84rem; color:var(--text-muted); margin-top:2px;">Upload any photo (<code>.jpg</code>, <code>.png</code>, <code>.webp</code>) or video clip (<code>.mp4</code>, <code>.avi</code>, <code>.webm</code>, <code>.mov</code>). SafeWatch detects every person, identifies enrolled Apartment Members &amp; Visitors vs Unknown Persons, renders annotated bounding boxes, and permanently stores the output.</p>
+    </div>
+
+    <form id="dl-media-upload-form" style="padding:18px; border-radius:12px; border:2px dashed rgba(59,130,246,0.45); background:rgba(15,23,42,0.55); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:14px;">
+      <div style="display:flex; align-items:center; gap:14px; flex:1; min-width:250px;">
+        <div style="width:46px; height:46px; border-radius:12px; background:rgba(59,130,246,0.18); display:flex; align-items:center; justify-content:center; color:#60a5fa; flex-shrink:0;">
+          <svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+        </div>
+        <div style="flex:1;">
+          <label for="dl-media-file-input" style="font-weight:700; font-size:0.92rem; cursor:pointer; display:block;">Select Image or Video File for AI Person Identification</label>
+          <div id="dl-selected-file-label" style="font-size:0.8rem; color:var(--text-muted); margin-top:2px;">Supports JPG, PNG, WEBP, MP4, AVI, MOV, WEBM</div>
+          <input type="file" id="dl-media-file-input" accept="image/*,video/*,.jpg,.jpeg,.png,.webp,.mp4,.avi,.mov,.webm" style="margin-top:8px; font-size:0.8rem; color:var(--text-muted);" required>
+        </div>
+      </div>
+
+      <button type="submit" class="btn btn-primary" id="btn-upload-identify" style="padding:12px 22px; font-size:0.9rem;">
+        🔍 Identify People &amp; Store Output
+      </button>
+    </form>
+
+    <div id="dl-upload-status-msg" style="margin-top:10px; font-size:0.84rem; color:var(--text-muted);"></div>
+
+    <!-- Active Result Preview Panel (Revealed immediately after analyzing an image or video) -->
+    <div id="dl-active-analysis-result" hidden style="margin-top:18px; padding:18px; border-radius:12px; background:rgba(15,23,42,0.75); border:1px solid rgba(16,185,129,0.4);">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+        <h3 style="font-size:1.02rem; font-weight:800; color:#10b981;">✓ Annotated Identification Output</h3>
+        <a id="dl-result-download-link" href="#" download class="btn btn-primary" style="padding:7px 14px; font-size:0.8rem;">⬇ Download Annotated Output</a>
+      </div>
+      <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); gap:18px; align-items:start;">
+        <div id="dl-result-media-preview"></div>
+        <div>
+          <div style="font-size:0.86rem; font-weight:700; margin-bottom:10px;">Identified People in Uploaded Media</div>
+          <div id="dl-result-identified-list"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Stored Media Identification Outputs History Gallery -->
+    <div style="margin-top:22px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+        <h3 style="font-size:0.98rem; font-weight:700;">Stored Media Identification Outputs Archive</h3>
+        <span style="font-size:0.76rem; color:var(--text-dim);">Persisted in SQLite &amp; Disk (`/static/snapshots/media_out_*`)</span>
+      </div>
+      <div id="stored-media-outputs-grid" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(250px, 1fr)); gap:14px;"></div>
+    </div>
+  </section>
+
+</div>
+
+<style>
+  @media (min-width: 992px) {
+    .dashboard-columns-grid {
+      grid-template-columns: 1.3fr 1fr;
+    }
+  }
+</style>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="/static/js/dl_studio.js"></script>
+<script>
+document.addEventListener("DOMContentLoaded", loadDashboardCameraHours);
+
+async function loadDashboardCameraHours() {
+  const container = document.getElementById("dashboard-camera-hours");
+  const today = new Date();
+  try {
+    const dates = [];
+    for (let offset = 6; offset >= 0; offset--) {
+      dates.push(new Date(today.getFullYear(), today.getMonth(), today.getDate() - offset));
+    }
+    const months = new Map();
+    await Promise.all([...new Set(dates.map(date => `${date.getFullYear()}-${date.getMonth() + 1}`))].map(async key => {
+      const [year, month] = key.split("-");
+      const response = await fetch(`/api/calendar/month?year=${year}&month=${month}`);
+      if (!response.ok) throw new Error("Camera hours unavailable");
+      months.set(key, (await response.json()).days || {});
+    }));
+    container.replaceChildren();
+    for (const date of dates) {
+      const dateKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+      const monthData = months.get(`${date.getFullYear()}-${date.getMonth() + 1}`) || {};
+      const item = document.createElement("div");
+      item.style.cssText = "padding:10px; border:1px solid var(--border-glass); border-radius:var(--radius-sm);";
+      item.innerHTML = `<div style="font-size:0.76rem;color:var(--text-dim);">${date.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}</div><strong>${Number(monthData[dateKey]?.camera_hours || 0).toFixed(2)} h</strong>`;
+      container.appendChild(item);
+    }
+  } catch (_) {
+    container.textContent = "Camera hours are unavailable.";
+  }
+}
+
+async function startDashboardLive() {
+  const button = document.getElementById("dashboard-hero-live-btn");
+  button.disabled = true;
+  try {
+    const response = await fetch("/api/cameras/power", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ camera_id: Number(button.dataset.cameraId || 1), enabled: true })
+    });
+    if (!response.ok) throw new Error("Camera could not be started");
+    window.location.href = "{{ url_for('live_monitor_view') }}";
+  } catch (error) {
+    button.disabled = false;
+    window.alert("Could not start the camera. Check the camera source and try again.");
+  }
+}
+</script>
+{% endblock %}

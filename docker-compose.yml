@@ -1,0 +1,40 @@
+services:
+  safewatch-backend:
+    build: .
+    container_name: safewatch-backend
+    restart: unless-stopped
+    env_file:
+      - ./deploy/.env.production
+    environment:
+      SAFEWATCH_ENV: production
+      SAFEWATCH_WSGI_AUTOSTART: "true"
+      HOST: "0.0.0.0"
+      PORT: "8000"
+    volumes:
+      - ./safewatch.db:/app/safewatch.db
+      - ./app/snapshots:/app/app/snapshots
+      - ./app/recordings:/app/app/recordings
+      - ./app/face_samples:/app/app/face_samples
+      - ./app/models:/app/app/models
+      - ./backups:/app/backups
+    expose:
+      - "8000"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  safewatch-proxy:
+    image: nginx:1.27-alpine
+    container_name: safewatch-proxy
+    restart: unless-stopped
+    depends_on:
+      safewatch-backend:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./deploy/certs:/etc/nginx/certs:ro

@@ -1,0 +1,152 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div style="margin-bottom:20px;">
+  <h1 style="font-size:1.6rem; font-weight:800; letter-spacing:-0.03em;">Appearance & UI Customization</h1>
+  <p style="color:var(--text-muted); font-size:0.88rem;">Personalize interface themes, font hierarchy, and accent color palette</p>
+</div>
+
+<div class="glass-card" style="max-width:700px; padding:32px 28px;">
+  <!-- 1. Theme Mode -->
+  <div style="margin-bottom:28px;">
+    <h3 style="font-size:1.05rem; font-weight:700; margin-bottom:12px;">Interface Theme</h3>
+    <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px;">
+      <button class="theme-select-card" id="theme-btn-dark" onclick="selectTheme('dark')">
+        <div style="width:36px; height:36px; border-radius:50%; background:#0b0f19; border:2px solid #3b82f6; display:flex; align-items:center; justify-content:center; margin-bottom:8px;">
+          <svg width="18" height="18" fill="none" stroke="#fff" stroke-width="2" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+        </div>
+        <strong>Dark Theme</strong>
+        <span style="font-size:0.75rem; color:var(--text-dim); margin-top:2px;">Optimized for low-light command centers</span>
+      </button>
+
+      <button class="theme-select-card" id="theme-btn-light" onclick="selectTheme('light')">
+        <div style="width:36px; height:36px; border-radius:50%; background:#ffffff; border:2px solid #e5e7eb; display:flex; align-items:center; justify-content:center; margin-bottom:8px;">
+          <svg width="18" height="18" fill="none" stroke="#111827" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>
+        </div>
+        <strong>Light Theme</strong>
+        <span style="font-size:0.75rem; color:var(--text-dim); margin-top:2px;">Clean daylight visibility</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- 2. Accent Color Palette -->
+  <div style="margin-bottom:28px; padding-top:20px; border-top:1px solid var(--border-glass);">
+    <h3 style="font-size:1.05rem; font-weight:700; margin-bottom:12px;">Accent Highlight Color</h3>
+    <div style="display:flex; gap:14px; flex-wrap:wrap;" id="accent-palette-picker">
+      <button class="color-swatch active" style="background:#3b82f6;" onclick="selectAccent('#3b82f6', this)" title="Blue Accent"></button>
+      <button class="color-swatch" style="background:#10b981;" onclick="selectAccent('#10b981', this)" title="Emerald Accent"></button>
+      <button class="color-swatch" style="background:#6366f1;" onclick="selectAccent('#6366f1', this)" title="Indigo Accent"></button>
+      <button class="color-swatch" style="background:#8b5cf6;" onclick="selectAccent('#8b5cf6', this)" title="Violet Accent"></button>
+      <button class="color-swatch" style="background:#f59e0b;" onclick="selectAccent('#f59e0b', this)" title="Amber Accent"></button>
+      <button class="color-swatch" style="background:#ef4444;" onclick="selectAccent('#ef4444', this)" title="Crimson Accent"></button>
+    </div>
+  </div>
+
+  <!-- 3. Font Scale -->
+  <div style="padding-top:20px; border-top:1px solid var(--border-glass);">
+    <h3 style="font-size:1.05rem; font-weight:700; margin-bottom:12px;">Font Size Scaling</h3>
+    <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:12px;" id="font-scale-group">
+      <button class="btn btn-secondary font-btn" id="font-btn-small" onclick="selectFontSize('small', this)">Small (14px)</button>
+      <button class="btn btn-primary font-btn" id="font-btn-medium" onclick="selectFontSize('medium', this)">Medium (16px)</button>
+      <button class="btn btn-secondary font-btn" id="font-btn-large" onclick="selectFontSize('large', this)">Large (18px)</button>
+    </div>
+  </div>
+</div>
+
+<style>
+  .theme-select-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border-glass);
+    border-radius: var(--radius-md);
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    cursor: pointer;
+    transition: all var(--transition-normal);
+  }
+  .theme-select-card:hover {
+    border-color: var(--accent);
+  }
+  .color-swatch {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    border: 3px solid transparent;
+    cursor: pointer;
+    transition: transform var(--transition-normal);
+  }
+  .color-swatch:hover {
+    transform: scale(1.12);
+  }
+  .color-swatch.active {
+    border-color: #fff;
+    box-shadow: 0 0 12px var(--accent-glow);
+  }
+</style>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  document.addEventListener("DOMContentLoaded", () => {
+    syncActiveAppearanceButtons();
+  });
+
+  function syncActiveAppearanceButtons() {
+    const userId = document.body.dataset.userId || "anonymous";
+    const curTheme = localStorage.getItem(`safewatch_${userId}_theme`) || "dark";
+    const curAccent = localStorage.getItem(`safewatch_${userId}_accent`) || "#3b82f6";
+    const curFont = localStorage.getItem(`safewatch_${userId}_font_size`) || "medium";
+
+    document.querySelectorAll(".theme-select-card").forEach(c => c.style.borderColor = "var(--border-glass)");
+    const themeBtn = document.getElementById(`theme-btn-${curTheme}`);
+    if (themeBtn) themeBtn.style.borderColor = "var(--accent)";
+
+    document.querySelectorAll(".color-swatch").forEach(s => {
+      s.classList.toggle("active", s.getAttribute("style").includes(curAccent));
+    });
+
+    document.querySelectorAll(".font-btn").forEach(b => {
+      b.className = b.id.includes(curFont) ? "btn btn-primary font-btn" : "btn btn-secondary font-btn";
+    });
+  }
+
+  function selectTheme(theme) {
+    const userId = document.body.dataset.userId || "anonymous";
+    localStorage.setItem(`safewatch_${userId}_theme`, theme);
+    document.body.classList.remove("theme-dark", "theme-light");
+    document.body.classList.add(`theme-${theme}`);
+    syncActiveAppearanceButtons();
+    persistSettings({ theme: theme });
+  }
+
+  function selectAccent(color, btn) {
+    const userId = document.body.dataset.userId || "anonymous";
+    localStorage.setItem(`safewatch_${userId}_accent`, color);
+    document.documentElement.style.setProperty("--accent", color);
+    syncActiveAppearanceButtons();
+    persistSettings({ accent_color: color });
+  }
+
+  function selectFontSize(size, btn) {
+    const userId = document.body.dataset.userId || "anonymous";
+    localStorage.setItem(`safewatch_${userId}_font_size`, size);
+    document.body.classList.remove("font-small", "font-medium", "font-large");
+    document.body.classList.add(`font-${size}`);
+    syncActiveAppearanceButtons();
+    persistSettings({ font_size: size });
+  }
+
+  async function persistSettings(subset) {
+    try {
+      await fetch("/api/settings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ settings: subset })
+      });
+    } catch (e) {
+      // Background sync
+    }
+  }
+</script>
+{% endblock %}

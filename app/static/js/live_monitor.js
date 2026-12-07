@@ -1,0 +1,393 @@
+// Live Monitor Page Controls
+document.addEventListener("DOMContentLoaded", () => {
+  const streamViewport = document.getElementById("stream-viewport");
+  const fullscreenBtn = document.getElementById("btn-fullscreen");
+  const captureBtn = document.getElementById("btn-capture-snapshot");
+  const streamImage = document.getElementById("mjpeg-stream-img");
+  const liveBadge = document.getElementById("monitor-live-badge");
+  const liveText = document.getElementById("monitor-live-text");
+
+  const setStreamState = (state) => {
+    if (!liveBadge || !liveText) return;
+    liveText.textContent = state;
+    liveBadge.dataset.streamState = state.toLowerCase();
+    liveBadge.setAttribute("aria-label", `Camera stream ${state.toLowerCase()}`);
+    liveBadge.style.color = state === "LIVE" ? "#22c55e" : "#ef4444";
+  };
+
+  if (streamImage) {
+    streamImage.addEventListener("load", () => setStreamState("LIVE"));
+    streamImage.addEventListener("error", () => setStreamState("OFFLINE"));
+  }
+
+  // Reflect camera/pipeline health promptly; the websocket remains responsible
+  // for alert delivery while this lightweight poll updates the stream HUD.
+  const updateMonitorMetrics = async () => {
+    try {
+      const selectedCamera = document.getElementById("select-active-camera");
+      const cameraQuery = selectedCamera ? `?camera_id=${encodeURIComponent(selectedCamera.value)}` : "";
+      const response = await fetch(`/api/pipeline/metrics${cameraQuery}`, { cache: "no-store" });
+      if (!response.ok) throw new Error(`Metrics request failed (${response.status})`);
+      const metrics = await response.json();
+      const status = metrics.camera_status;
+      if (status === "standby") setStreamState("STANDBY");
+      else if (status && !["connected", "test_stream"].includes(status)) setStreamState("OFFLINE");
+      else if (streamImage && streamImage.complete && streamImage.naturalWidth > 0) setStreamState("LIVE");
+      const fps = document.getElementById("hud-fps-val");
+      const latency = document.getElementById("hud-lat-val");
+      const camStatusEl = document.getElementById("hud-camera-status");
+      if (fps) fps.textContent = Number(metrics.fps || 0).toFixed(1);
+      if (latency) latency.textContent = `${Number(metrics.latency_ms || 0).toFixed(1)}ms`;
+      if (camStatusEl) {
+        camStatusEl.textContent = (status || "standby").toUpperCase();
+        camStatusEl.style.color = ["connected", "test_stream"].includes(status) ? "var(--color-secure)" : "#f59e0b";
+      }
+    } catch (_) {
+      setStreamState("OFFLINE");
+    }
+  };
+  updateMonitorMetrics();
+  window.setInterval(updateMonitorMetrics, 1000);
+
+  // Video recording control (canvas captureStream + MediaRecorder)
+  const recordBtn = document.getElementById("btn-record-clip");
+  let mediaRecorder = null;
+  let recordTimer = null;
+  let recordedChunks = [];
+  if (recordBtn) {
+    recordBtn.onclick = () => {
+      const btnText = document.getElementById("record-btn-text");
+      if (mediaRecorder && mediaRecorder.state === "recording") {
+        mediaRecorder.stop();
+        if (recordTimer) clearInterval(recordTimer);
+        if (btnText) btnText.textContent = "Record";
+        return;
+      }
+      const img = document.getElementById("mjpeg-stream-img");
+      if (!img) return;
+      const canvas = document.createElement("canvas");
+      canvas.width = img.naturalWidth || 640;
+      canvas.height = img.naturalHeight || 480;
+      const ctx = canvas.getContext("2d");
+      recordTimer = setInterval(() => {
+        try { ctx.drawImage(img, 0, 0, canvas.width, canvas.height); } catch (_) {}
+      }, 66);
+      try {
+        const stream = canvas.captureStream(15);
+        recordedChunks = [];
+        mediaRecorder = new MediaRecorder(stream);
+        mediaRecorder.ondataavailable = (ev) => { if (ev.data && ev.data.size > 0) recordedChunks.push(ev.data); };
+        mediaRecorder.onstop = () => {
+          const blob = new Blob(recordedChunks, { type: "video/webm" });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = `safewatch_recording_${Date.now()}.webm`;
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(url), 2000);
+        };
+        mediaRecorder.start();
+        if (btnText) btnText.textContent = "Stop Rec";
+      } catch (_) {
+        if (recordTimer) clearInterval(recordTimer);
+      }
+    };
+  }
+
+  if (fullscreenBtn && streamViewport) {
+    fullscreenBtn.onclick = () => {
+      if (!document.fullscreenElement) {
+        streamViewport.requestFullscreen().catch(err => console.error(err));
+      } else {
+        document.exitFullscreen();
+      }
+    };
+  }
+
+  if (captureBtn) {
+    captureBtn.onclick = () => {
+      const img = document.getElementById("mjpeg-stream-img");
+      if (img) {
+        // Trigger capture via canvas
+        const canvas = document.createElement("canvas");
+        canvas.width = img.naturalWidth || 640;
+        canvas.height = img.naturalHeight || 480;
+        const ctx = canvas.getContext("2d");
+        try {
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          const link = document.createElement("a");
+          link.download = `safewatch_capture_${Date.now()}.jpg`;
+          link.href = canvas.toDataURL("image/jpeg");
+          link.click();
+        } catch (e) {
+          // If cross-origin or MJPEG canvas taint, open in new tab
+          window.open(img.src, "_blank");
+        }
+      }
+    };
+  }
+
+  // Listen for real-time alert to prepend to recent detections strip
+  window.addEventListener("safewatch:alert", (e) => {
+    const alert = e.detail;
+    const strip = document.getElementById("recent-detections-strip");
+    if (strip) {
+      const card = document.createElement("div");
+      card.className = "recent-detection-item";
+      card.style.cssText = "display:flex; align-items:center; gap:12px; padding:10px; background:var(--bg-card); border-radius:var(--radius-sm); border:1px solid var(--border-glass); margin-bottom:8px; animation:slide-in-toast 0.3s ease;";
+      card.innerHTML = `
+        <img src="${alert.snapshot_path}" style="width:42px; height:42px; border-radius:6px; object-fit:cover;" onerror="this.src='/static/img/default_avatar.png'">
+        <div style="flex:1;">
+          <div style="font-weight:600; font-size:0.85rem; color:${alert.type === 'unknown_person' ? '#ef4444' : 'var(--accent)'};">${alert.title}</div>
+          <div style="font-size:0.75rem; color:var(--text-dim);">${new Date().toLocaleTimeString()}</div>
+        </div>
+      `;
+      strip.prepend(card);
+    }
+  });
+
+  // =========================================================================
+  // Per-Device Browser Camera Permission & Power On / Disconnect Controller
+  // =========================================================================
+  const requestCamBtn = document.getElementById("btn-request-device-camera");
+  const allowCamBtn = document.getElementById("btn-allow-device-camera");
+  const stopCamBtn = document.getElementById("btn-stop-device-camera");
+  const permBanner = document.getElementById("device-camera-permission-banner");
+  const bannerTitle = document.getElementById("device-camera-banner-title");
+  const bannerDesc = document.getElementById("device-camera-banner-desc");
+  const camBtnLabel = document.getElementById("device-camera-btn-label");
+  const deviceSelect = document.getElementById("select-browser-video-device");
+  const clientVideo = document.getElementById("client-device-video");
+  const clientCanvas = document.getElementById("client-device-canvas");
+
+  let clientMediaStream = null;
+  let clientPushTimer = null;
+  let clientFrameInFlight = false;
+  let isCameraActive = false;
+  let frameAbortController = null;
+  let activeDeviceLabel = "Browser Device Camera";
+
+  function getSelectedCameraId() {
+    const selectedCamera = document.getElementById("select-active-camera");
+    return selectedCamera ? Number(selectedCamera.value || 1) : 1;
+  }
+
+  function stopBrowserTracksOnly() {
+    if (clientPushTimer) {
+      clearInterval(clientPushTimer);
+      clientPushTimer = null;
+    }
+    if (frameAbortController) {
+      try { frameAbortController.abort(); } catch (_) {}
+      frameAbortController = null;
+    }
+    clientFrameInFlight = false;
+    if (clientMediaStream) {
+      clientMediaStream.getTracks().forEach(t => {
+        try { t.stop(); } catch (_) {}
+      });
+      clientMediaStream = null;
+    }
+    if (clientVideo) {
+      if (clientVideo.srcObject && clientVideo.srcObject.getTracks) {
+        clientVideo.srcObject.getTracks().forEach(t => {
+          try { t.stop(); } catch (_) {}
+        });
+      }
+      try { clientVideo.pause(); } catch (_) {}
+      clientVideo.srcObject = null;
+    }
+  }
+
+  async function populateVideoInputDevices(selectedDeviceId = "") {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices || !deviceSelect) return;
+    try {
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const videoInputs = devices.filter(d => d.kind === "videoinput");
+      deviceSelect.replaceChildren();
+      videoInputs.forEach((dev, idx) => {
+        const opt = document.createElement("option");
+        opt.value = dev.deviceId;
+        opt.textContent = dev.label || `Device Camera ${idx + 1}`;
+        if (selectedDeviceId && dev.deviceId === selectedDeviceId) opt.selected = true;
+        deviceSelect.appendChild(opt);
+      });
+      deviceSelect.style.display = videoInputs.length > 1 ? "inline-block" : "none";
+    } catch (_) {
+      deviceSelect.style.display = "none";
+    }
+  }
+
+  async function requestAndStartDeviceCamera(preferredDeviceId = "") {
+    const camId = getSelectedCameraId();
+    stopBrowserTracksOnly();
+
+    // First ensure the backend releases any server cv2.VideoCapture lock on the webcam
+    try {
+      await fetch("/api/cameras/client-disconnect", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ camera_id: camId })
+      });
+    } catch (_) {}
+
+    if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+      try {
+        if (bannerTitle) bannerTitle.textContent = "Requesting Camera Permission...";
+        if (bannerDesc) bannerDesc.textContent = "Please click 'Allow' if your browser prompts for camera permission.";
+
+        const videoConstraints = preferredDeviceId
+          ? { deviceId: { exact: preferredDeviceId }, width: { ideal: 640 }, height: { ideal: 480 } }
+          : { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } };
+
+        clientMediaStream = await navigator.mediaDevices.getUserMedia({
+          video: videoConstraints,
+          audio: false
+        });
+
+        const videoTrack = clientMediaStream.getVideoTracks()[0];
+        activeDeviceLabel = (videoTrack && videoTrack.label) ? videoTrack.label : "This Device Camera";
+        const currentDeviceId = (videoTrack && videoTrack.getSettings && videoTrack.getSettings().deviceId) || preferredDeviceId;
+        await populateVideoInputDevices(currentDeviceId);
+
+        if (clientVideo) {
+          clientVideo.srcObject = clientMediaStream;
+          await clientVideo.play();
+        }
+
+        isCameraActive = true;
+        if (bannerTitle) bannerTitle.textContent = `Camera Active: ${activeDeviceLabel}`;
+        if (bannerDesc) bannerDesc.textContent = "Live camera is ON and streaming to SafeWatch AI. Click 'Disconnect Device Camera' anytime to turn it off.";
+        if (allowCamBtn) allowCamBtn.textContent = "Reconnect Camera";
+        if (camBtnLabel) camBtnLabel.textContent = "Disconnect Camera";
+        if (requestCamBtn) requestCamBtn.className = "btn btn-danger";
+
+        clientPushTimer = setInterval(pushClientFrameToPipeline, 33);
+        return;
+      } catch (err) {
+        // If browser getUserMedia failed, fall back to turning on the server hardware camera
+      }
+    }
+
+    // Fallback: Turn on Server OpenCV Hardware Camera directly
+    try {
+      const res = await fetch("/api/cameras/power", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ camera_id: camId, enabled: true })
+      });
+      if (res.ok) {
+        isCameraActive = true;
+        if (bannerTitle) bannerTitle.textContent = "Camera Active (Host Hardware Camera)";
+        if (bannerDesc) bannerDesc.textContent = "Hardware camera is ON. Click 'Disconnect Device Camera' to turn it off.";
+        if (camBtnLabel) camBtnLabel.textContent = "Disconnect Camera";
+        if (requestCamBtn) requestCamBtn.className = "btn btn-danger";
+        setStreamState("LIVE");
+      }
+    } catch (_) {}
+  }
+
+  async function pushClientFrameToPipeline() {
+    if (!isCameraActive || clientFrameInFlight || !clientMediaStream || !clientVideo || !clientCanvas) return;
+    if (clientVideo.readyState < 2) return;
+    clientFrameInFlight = true;
+    frameAbortController = new AbortController();
+    try {
+      const targetW = 640;
+      const targetH = 480;
+      if (clientCanvas.width !== targetW || clientCanvas.height !== targetH) {
+        clientCanvas.width = targetW;
+        clientCanvas.height = targetH;
+      }
+      const ctx = clientCanvas.getContext("2d", { alpha: false, desynchronized: true });
+      ctx.drawImage(clientVideo, 0, 0, targetW, targetH);
+      const dataUrl = clientCanvas.toDataURL("image/jpeg", 0.65);
+      const camId = getSelectedCameraId();
+
+      if (!isCameraActive) return;
+      await fetch("/api/cameras/client-frame", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal: frameAbortController.signal,
+        body: JSON.stringify({
+          camera_id: camId,
+          image_base64: dataUrl,
+          device_label: activeDeviceLabel
+        })
+      });
+      if (isCameraActive) setStreamState("LIVE");
+    } catch (_) {
+      // ignore aborted or transient frame error
+    } finally {
+      clientFrameInFlight = false;
+    }
+  }
+
+  async function stopDeviceCameraStream() {
+    isCameraActive = false;
+    stopBrowserTracksOnly();
+
+    if (deviceSelect) deviceSelect.style.display = "none";
+    if (allowCamBtn) allowCamBtn.textContent = "Turn On / Allow Device Camera";
+    if (camBtnLabel) camBtnLabel.textContent = "Turn On Device Camera";
+    if (requestCamBtn) requestCamBtn.className = "btn btn-primary";
+    if (bannerTitle) bannerTitle.textContent = "Camera Disconnected (Turned Off)";
+    if (bannerDesc) bannerDesc.textContent = "Your device and server camera are now completely turned OFF. Click 'Turn On / Allow Device Camera' whenever you want to start the camera again.";
+
+    const camId = getSelectedCameraId();
+    try {
+      await fetch("/api/cameras/client-disconnect", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ camera_id: camId })
+      });
+    } catch (_) {}
+
+    setStreamState("STANDBY");
+    const camStatusEl = document.getElementById("hud-camera-status");
+    if (camStatusEl) {
+      camStatusEl.textContent = "STANDBY (OFF)";
+      camStatusEl.style.color = "#f59e0b";
+    }
+    const fpsEl = document.getElementById("hud-fps-val");
+    if (fpsEl) fpsEl.textContent = "0.0";
+  }
+
+  window.startSafeWatchDeviceCamera = () => requestAndStartDeviceCamera();
+  window.stopSafeWatchDeviceCamera = () => stopDeviceCameraStream();
+  window.toggleSafeWatchCamera = () => {
+    if (isCameraActive) {
+      stopDeviceCameraStream();
+    } else {
+      requestAndStartDeviceCamera();
+    }
+  };
+
+  if (deviceSelect) {
+    deviceSelect.addEventListener("change", () => {
+      if (deviceSelect.value) requestAndStartDeviceCamera(deviceSelect.value);
+    });
+  }
+
+  // Ensure clicking Logout (or leaving the page) immediately turns off the camera
+  document.querySelectorAll("#sidebar-logout-btn, #topbar-logout-btn, a[href*='/logout']").forEach(btn => {
+    btn.addEventListener("click", () => {
+      isCameraActive = false;
+      stopBrowserTracksOnly();
+      try {
+        const blob = new Blob([JSON.stringify({ camera_id: getSelectedCameraId() })], { type: "application/json" });
+        if (navigator.sendBeacon) navigator.sendBeacon("/api/cameras/client-disconnect", blob);
+      } catch (_) {}
+    });
+  });
+
+  window.addEventListener("pagehide", () => {
+    isCameraActive = false;
+    stopBrowserTracksOnly();
+  });
+
+  window.addEventListener("beforeunload", () => {
+    isCameraActive = false;
+    stopBrowserTracksOnly();
+  });
+});

@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>{{ page_title }} - SafeWatch Surveillance</title>
+  
+  <!-- PWA Meta -->
+  <link rel="manifest" href="/static/manifest.json">
+  <meta name="theme-color" content="#3b82f6">
+  <link rel="apple-touch-icon" href="/static/img/icon-192.png">
+
+  <!-- Core CSS -->
+  <link rel="stylesheet" href="/static/css/style.css">
+  
+  {% block extra_head %}{% endblock %}
+</head>
+<body class="theme-{{ theme }} font-{{ font_size }}" data-user-id="{{ current_user.id if current_user else 'anonymous' }}">
+
+  <div class="app-container">
+    <!-- Desktop Sidebar (> 768px) -->
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <div class="brand-icon">SW</div>
+        <div>
+          <div style="font-weight:700; font-size:1.05rem; letter-spacing:-0.02em;">SafeWatch</div>
+          <div style="font-size:0.75rem; color:var(--text-dim);">AI Vision Platform</div>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav">
+        <a href="{{ url_for('dashboard_view') }}" class="nav-link {% if request.endpoint == 'dashboard_view' %}active{% endif %}" id="nav-dashboard">
+          <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline></svg>
+          <span>Dashboard</span>
+        </a>
+
+        <a href="{{ url_for('live_monitor_view') }}" class="nav-link {% if request.endpoint == 'live_monitor_view' %}active{% endif %}" id="nav-monitor">
+          <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M23 7l-7 5 7 5V7z"></path><rect x="1" y="5" width="15" height="14" rx="2" ry="2"></rect></svg>
+          <span>Live Monitor</span>
+        </a>
+
+        <a href="{{ url_for('alerts_view') }}" class="nav-link {% if request.endpoint == 'alerts_view' %}active{% endif %}" id="nav-alerts">
+          <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
+          <span>Alerts</span>
+          {% if active_alerts_count > 0 %}
+          <span class="nav-badge" id="sidebar-alerts-badge">{{ active_alerts_count }}</span>
+          {% endif %}
+        </a>
+
+        <a href="{{ url_for('events_view') }}" class="nav-link {% if request.endpoint == 'events_view' %}active{% endif %}" id="nav-events">
+          <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+          <span>Event History</span>
+        </a>
+
+        <a href="{{ url_for('people_view') }}" class="nav-link {% if request.endpoint == 'people_view' %}active{% endif %}" id="nav-people">
+          <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
+          <span>People & Biometrics</span>
+        </a>
+
+        <a href="{{ url_for('calendar_view') }}" class="nav-link {% if request.endpoint == 'calendar_view' %}active{% endif %}" id="nav-calendar">
+          <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+          <span>Surveillance Calendar</span>
+        </a>
+
+        {% if current_user and current_user.role == 'admin' %}
+        <div style="font-size:0.72rem; text-transform:uppercase; color:var(--text-dim); padding:14px 14px 4px 14px; font-weight:700;">Administration</div>
+
+        <a href="{{ url_for('visitors_view') }}" class="nav-link {% if request.endpoint == 'visitors_view' %}active{% endif %}" id="nav-visitors">
+          <span aria-hidden="true">♧</span><span>Visitors</span>
+        </a>
+
+        <a href="{{ url_for('models_view') }}" class="nav-link {% if request.endpoint == 'models_view' %}active{% endif %}" id="nav-models">
+          <span aria-hidden="true">◉</span><span>Model Versions</span>
+        </a>
+
+        <a href="{{ url_for('camera_settings_view') }}" class="nav-link {% if request.endpoint == 'camera_settings_view' %}active{% endif %}" id="nav-cameras">
+          <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"></path><circle cx="12" cy="13" r="3"></circle></svg>
+          <span>Camera Settings</span>
+        </a>
+
+        <a href="{{ url_for('settings_view') }}" class="nav-link {% if request.endpoint == 'settings_view' %}active{% endif %}" id="nav-settings">
+          <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+          <span>System Settings</span>
+        </a>
+
+        <a href="{{ url_for('storage_view') }}" class="nav-link {% if request.endpoint == 'storage_view' %}active{% endif %}" id="nav-storage">
+          <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3"></ellipse><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path></svg>
+          <span>Storage</span>
+        </a>
+
+        <a href="{{ url_for('reports_view') }}" class="nav-link {% if request.endpoint == 'reports_view' %}active{% endif %}" id="nav-reports">
+          <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>
+          <span>Reports & Audit</span>
+        </a>
+        {% endif %}
+
+        <a href="{{ url_for('appearance_view') }}" class="nav-link {% if request.endpoint == 'appearance_view' %}active{% endif %}" id="nav-appearance">
+          <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>
+          <span>Appearance</span>
+        </a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div style="font-size:0.8rem; color:var(--text-dim);">SafeWatch v1.0.0</div>
+        <a href="{{ url_for('logout_view') }}" style="color:var(--text-muted); text-decoration:none; font-size:0.85rem;" id="sidebar-logout-btn">Logout</a>
+      </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <div class="main-content">
+      <!-- Top Bar -->
+      <header class="top-bar">
+        <div class="top-bar-left">
+          <div class="brand-badge" style="display:flex; align-items:center;">
+            <span>SafeWatch</span>
+          </div>
+          <div class="status-indicator-badge {% if premises_status == 'SECURE' %}status-secure{% else %}status-alert{% endif %}">
+            <span style="display:inline-block; width:8px; height:8px; border-radius:50%; background:currentColor;"></span>
+            <span class="premises-status-pill">{{ premises_status }}</span>
+          </div>
+        </div>
+
+        <div class="top-bar-right">
+          {% if current_user %}
+          <div class="user-profile-menu">
+            <div class="avatar-chip">{{ current_user.username[:1].upper() }}</div>
+            <div style="display:none; flex-direction:column;" class="desktop-user-info">
+              <span style="font-weight:600; font-size:0.88rem;">{{ current_user.username }}</span>
+              <span style="font-size:0.75rem; color:var(--text-dim); text-transform:capitalize;">{{ current_user.role }}</span>
+            </div>
+          </div>
+          <a href="{{ url_for('logout_view') }}" class="btn btn-secondary" style="padding:6px 12px; font-size:0.8rem;" id="topbar-logout-btn">Logout</a>
+          {% endif %}
+        </div>
+      </header>
+
+      <!-- Page Content -->
+      <main class="page-container">
+        {% block content %}{% endblock %}
+      </main>
+
+      <!-- Footer Ethics & Legal Limits -->
+      <footer style="margin-top:auto; padding:24px 20px; border-top:1px solid var(--border-glass); font-size:0.75rem; color:var(--text-dim); text-align:center; line-height:1.6;">
+        <p><strong>SafeWatch Ethical Surveillance Notice:</strong> Use only with informed consent of individuals being recognized in accordance with applicable privacy regulations. All algorithmic detections, behavioral anomalies, and weapon/object alerts serve strictly as advisory aids for human review and should never be construed as conclusive verdicts.</p>
+      </footer>
+    </div>
+
+    <!-- Mobile Bottom Navigation Bar (<= 768px) -->
+    <nav class="bottom-nav">
+      <a href="{{ url_for('dashboard_view') }}" class="bottom-nav-item {% if request.endpoint == 'dashboard_view' %}active{% endif %}" id="mobile-nav-home">
+        <svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg>
+        <span>Home</span>
+      </a>
+
+      <a href="{{ url_for('live_monitor_view') }}" class="bottom-nav-item {% if request.endpoint == 'live_monitor_view' %}active{% endif %}" id="mobile-nav-monitor">
+        <svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M23 7l-7 5 7 5V7z"></path><rect x="1" y="5" width="15" height="14" rx="2" ry="2"></rect></svg>
+        <span>Monitor</span>
+      </a>
+
+      <!-- Center Shield Button -->
+      <a href="{{ url_for('live_monitor_view') }}" class="bottom-nav-center-btn" title="Live Surveillance" id="mobile-nav-shield">
+        <svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>
+      </a>
+
+      <a href="{{ url_for('alerts_view') }}" class="bottom-nav-item {% if request.endpoint == 'alerts_view' %}active{% endif %}" id="mobile-nav-alerts">
+        <svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path></svg>
+        <span>Alerts</span>
+      </a>
+
+      <a href="{{ url_for('settings_view' if current_user and current_user.role == 'admin' else 'appearance_view') }}" class="bottom-nav-item {% if request.endpoint in ('settings_view', 'appearance_view') %}active{% endif %}" id="mobile-nav-settings">
+        <svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+        <span>Settings</span>
+      </a>
+    </nav>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="toast-container"></div>
+
+  <!-- Scripts -->
+  <script src="/static/js/app.js"></script>
+  <script src="/static/js/pwa.js"></script>
+  {% block extra_scripts %}{% endblock %}
+</body>
+</html>

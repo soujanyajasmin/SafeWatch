@@ -1,0 +1,50 @@
+{
+  "timestamp": "2026-12-07T11:12:54.310325+00:00",
+  "model_identity": {
+    "path": "LK\\app\\models\\dl\\object_detection_yolox_2022nov.onnx",
+    "name": "object_detection_yolox_2022nov.onnx",
+    "input_size": [
+      640,
+      640
+    ]
+  },
+  "thresholds": {
+    "confidence_threshold": 0.4,
+    "nms_threshold": 0.45,
+    "max_allowed_fp_rate": 0.05,
+    "min_required_recall": 0.8
+  },
+  "person_only_hard_negatives": {
+    "total_images": 51,
+    "false_positive_images": 1,
+    "false_positive_rate": 0.0196,
+    "passed": true,
+    "failures": [
+      {
+        "image": "LK\\Photos\\ganu_15\\Frame8.jpeg",
+        "false_detections": [
+          {
+            "label": "Dog",
+            "confidence": 0.6834
+          }
+        ]
+      }
+    ]
+  },
+  "animal_positive_test_set": {
+    "total_images": 0,
+    "detected_images": 0,
+    "missed_images": 0,
+    "recall": null,
+    "passed": false,
+    "missed_samples": []
+  },
+  "runtime": {
+    "frames_evaluated": 51,
+    "avg_latency_ms": 269.12
+  },
+  "integration_gate": {
+    "cleared_for_integration": false,
+    "status": "PENDING_VALIDATION"
+  }
+}

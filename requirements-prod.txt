@@ -1,0 +1,4 @@
+-r requirements.txt
+gunicorn>=22.0.0
+waitress>=3.0.0
+psutil>=6.0.0

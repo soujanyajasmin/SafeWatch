@@ -1,0 +1,237 @@
+{% extends "base.html" %}
+
+{% block content %}
+<section class="people-header">
+  <div><h1>People &amp; Apartment Member Enrollment</h1><p class="text-muted">Enroll apartment members (Owners, Tenants, Family Members), building staff, and visitors with their Block Number, Flat Number, and biometric face photos.</p></div>
+  {% if is_admin %}<div class="people-actions">
+    <button class="btn btn-secondary" id="btn-import-csv" onclick="document.getElementById('csv-import-panel').hidden=false">Import CSV</button>
+    <button class="btn btn-secondary" id="btn-manual-retrain" onclick="triggerManualRetrain()">Retrain model</button>
+    <button class="btn btn-primary" id="btn-enroll-wizard" onclick="openEnrollmentModal()">Live Camera Wizard (5-Step)</button>
+  </div>{% endif %}
+</section>
+
+<section class="glass-card model-status-card" aria-label="Active model status">
+  <div><span class="eyebrow">Recognition model</span><strong>{% if latest_model %}v{{ latest_model.version }}{% else %}Not trained{% endif %}</strong></div>
+  <div><span class="eyebrow">Validation accuracy</span><strong>{{ latest_model.validation_accuracy if latest_model else 0 }}%</strong></div>
+  <div><span class="eyebrow">Enrolled people</span><strong>{{ total }}</strong></div>
+  {% if is_admin %}<a class="btn btn-secondary" href="{{ url_for('models_view') }}">Model versions</a>{% endif %}
+</section>
+
+{% if is_admin %}
+<!-- DIRECT APARTMENT MEMBER ENROLLMENT CARD (WITH BLOCK NUMBER, FLAT NUMBER & FACE PHOTO) -->
+<section class="glass-card" id="direct-apartment-enroll-card" style="padding:20px; margin-bottom:18px; border:1px solid rgba(59,130,246,0.45); background:linear-gradient(135deg, rgba(30,58,138,0.22), rgba(15,23,42,0.88));">
+  <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px; margin-bottom:14px;">
+    <div>
+      <span class="eyebrow" style="color:#60a5fa; font-weight:800;">Apartment Resident &amp; Member Registration</span>
+      <h2 style="font-size:1.2rem; font-weight:800; margin:3px 0 0;">Enroll Apartment Member with Block Number &amp; Flat Number</h2>
+      <p class="text-muted" style="font-size:0.83rem; margin:4px 0 0;">Register an Owner, Tenant, Family Member, Staff, or Visitor with their <strong>Block Number</strong>, <strong>Flat Number</strong>, and <strong>Face Photo(s)</strong> for instant AI recognition.</p>
+    </div>
+    <button type="button" class="btn btn-secondary" onclick="openEnrollmentModal()" style="font-size:0.8rem;">
+      📷 Or Use Live Webcam 40-Frame Capture
+    </button>
+  </div>
+
+  <form id="people-quick-enroll-form">
+    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(185px, 1fr)); gap:12px; align-items:end;">
+      <label style="display:grid; gap:6px; font-size:0.82rem;">
+        <span style="font-weight:700;">Full Name *</span>
+        <input class="form-input" id="pq-name" placeholder="e.g. Rajesh Sharma" required>
+      </label>
+
+      <label style="display:grid; gap:6px; font-size:0.82rem;">
+        <span style="font-weight:700;">Category *</span>
+        <select class="form-input" id="pq-category" required>
+          <option value="Owner">Owner (Apartment Member)</option>
+          <option value="Tenant">Tenant (Apartment Member)</option>
+          <option value="Family Member">Family Member</option>
+          <option value="Staff">Staff</option>
+          <option value="Visitor">Visitor</option>
+        </select>
+      </label>
+
+      <label style="display:grid; gap:6px; font-size:0.82rem;">
+        <span style="font-weight:700;">Block Number *</span>
+        <input class="form-input" id="pq-block" list="pq-block-list" placeholder="e.g. A, B, C, D" value="A" required>
+        <datalist id="pq-block-list">
+          <option value="A">Block A</option>
+          <option value="B">Block B</option>
+          <option value="C">Block C</option>
+          <option value="D">Block D</option>
+        </datalist>
+      </label>
+
+      <label style="display:grid; gap:6px; font-size:0.82rem;">
+        <span style="font-weight:700;">Flat Number *</span>
+        <input class="form-input" id="pq-flat" placeholder="e.g. 101, 204, 302" required>
+      </label>
+
+      <label style="display:grid; gap:6px; font-size:0.82rem;">
+        <span style="font-weight:700;">Phone Number</span>
+        <input class="form-input" id="pq-phone" type="tel" placeholder="e.g. +91 9876543210">
+      </label>
+
+      <label style="display:grid; gap:6px; font-size:0.82rem;">
+        <span style="font-weight:700;">Face Photo(s) (JPG/PNG)</span>
+        <input class="form-input" id="pq-photos" type="file" accept="image/*,.jpg,.jpeg,.png,.webp" multiple style="padding:7px;">
+      </label>
+    </div>
+
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-top:14px;">
+      <div id="pq-enroll-status" style="font-size:0.83rem; color:var(--text-muted);">
+        Biometric consent is recorded automatically. Uploading 1+ face photo trains the SafeWatch AI recognizer immediately.
+      </div>
+      <button type="submit" class="btn btn-primary" id="btn-pq-submit" style="padding:10px 20px;">
+        + Enroll Apartment Member (Save Block &amp; Flat + Train AI)
+      </button>
+    </div>
+  </form>
+</section>
+{% endif %}
+
+{% if is_admin %}<section id="csv-import-panel" class="glass-card import-panel" hidden>
+  <div class="section-heading"><div><h2>Bulk import people</h2><p class="text-muted">CSV headers: name, category, block, flat, phone, email, expiry_date. Imported records remain pending enrollment.</p></div><button class="btn btn-secondary" type="button" onclick="this.closest('section').hidden=true">Close</button></div>
+  <form id="people-import-form"><label class="form-label" for="people-csv-file">CSV file</label><input class="form-input" type="file" id="people-csv-file" accept=".csv,text/csv" required><label class="form-label" for="import-pin">Admin PIN</label><input class="form-input" id="import-pin" type="password" required><label class="toggle-row"><input type="checkbox" id="import-dry-run" checked> Preview only; do not import yet</label><button class="btn btn-primary" type="submit">Validate CSV</button></form>
+  <div id="import-results" aria-live="polite"></div>
+</section>{% endif %}
+
+<form class="glass-card people-filters" method="get" action="{{ url_for('people_view') }}">
+  <input class="form-input" name="search" value="{{ search }}" placeholder="Search names, phone or email" aria-label="Search people">
+  <select class="form-input" name="block"><option value="">All blocks</option>{% for item in blocks %}<option value="{{ item.block }}" {% if filters.block==item.block %}selected{% endif %}>{{ item.block }}</option>{% endfor %}</select>
+  <input class="form-input" name="flat" value="{{ filters.flat_number }}" placeholder="Flat">
+  <select class="form-input" name="category"><option value="">All categories</option>{% for item in ['Owner','Tenant','Family Member','Staff','Visitor'] %}<option {% if filters.category==item %}selected{% endif %}>{{ item }}</option>{% endfor %}</select>
+  <select class="form-input" name="status"><option value="">All statuses</option>{% for item in ['active','expired','blocked','inactive','pending enrollment'] %}<option {% if filters.status==item %}selected{% endif %}>{{ item }}</option>{% endfor %}</select>
+  <select class="form-input" name="sort"><option value="name" {% if sort=='name' %}selected{% endif %}>Name</option><option value="flat" {% if sort=='flat' %}selected{% endif %}>Flat</option><option value="category" {% if sort=='category' %}selected{% endif %}>Category</option><option value="created" {% if sort=='created' %}selected{% endif %}>Recently added</option><option value="expiry" {% if sort=='expiry' %}selected{% endif %}>Expiry</option></select>
+  <button class="btn btn-primary" type="submit">Filter</button>
+</form>
+
+{% if persons %}<section class="people-grid" id="people-list" aria-label="People list">
+  {% for p in persons %}<article class="glass-card person-card" id="person-row-{{ p.id }}">
+    <div class="person-card-main">
+      {% if p.profile_photo %}<img class="person-photo" src="{{ p.profile_photo }}" alt="{{ p.name }} profile photo">{% else %}<div class="person-avatar" aria-hidden="true">{{ p.name[:1]|upper }}</div>{% endif %}
+      <div class="person-info"><a class="person-name" href="{{ url_for('person_profile_view', person_id=p.id) }}">{{ p.name }}</a><span class="category-chip category-{{ p.category|lower|replace(' ','-') }}">{{ p.category }}</span></div>
+      <span class="status-chip status-{{ p.status|lower|replace(' ','-') }}">{{ p.status }}</span>
+    </div>
+    <div class="person-card-meta">
+      <span style="padding:4px 10px; border-radius:6px; font-weight:700; background:rgba(139,92,246,0.18); color:#c4b5fd;">Block {{ p.block or 'A' }}</span>
+      <span style="padding:4px 10px; border-radius:6px; font-weight:700; background:rgba(16,185,129,0.18); color:#6ee7b7;">Flat {{ p.flat_number or '—' }}</span>
+      {% if p.notes %}<span style="padding:4px 10px; border-radius:6px; font-weight:700; background:rgba(59,130,246,0.18); color:#93c5fd;">{{ p.notes }}</span>{% endif %}
+      <span>{{ p.sample_count }} samples</span>
+      <span>{% if p.expiry_date %}Expires {{ p.expiry_date[:10] }}{% else %}Permanent Resident{% endif %}</span>
+    </div>
+    <div class="person-card-actions"><a href="{{ url_for('person_profile_view', person_id=p.id) }}" class="btn btn-secondary">View profile</a>{% if is_admin %}<button class="btn btn-secondary" onclick="editPerson({{ p.id }})">Edit</button><button class="btn btn-danger" onclick="deletePerson({{ p.id }}, {{ p.name|tojson }})">Delete</button>{% endif %}</div>
+  </article>{% endfor %}
+</section>
+<nav class="pagination" aria-label="People pages">{% if page>1 %}<a class="btn btn-secondary" href="{{ url_for('people_view', page=page-1, search=search, block=filters.block, flat=filters.flat_number, category=filters.category, status=filters.status, sort=sort) }}">Previous</a>{% endif %}<span>Page {{ page }} of {{ pages }} · {{ total }} people</span>{% if page<pages %}<a class="btn btn-secondary" href="{{ url_for('people_view', page=page+1, search=search, block=filters.block, flat=filters.flat_number, category=filters.category, status=filters.status, sort=sort) }}">Next</a>{% endif %}</nav>
+{% else %}<section class="glass-card empty-state"><div class="empty-icon">⌕</div><h2>No apartment members enrolled yet</h2><p>Use the <strong>"Enroll Apartment Member with Block Number &amp; Flat Number"</strong> form above to enroll your first resident or visitor.</p>{% if is_admin %}<button class="btn btn-primary" onclick="document.getElementById('pq-name').focus()">Enroll First Apartment Member</button>{% endif %}</section>{% endif %}
+
+{% if is_admin %}
+<div id="enrollment-modal" class="modal-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="enroll-title">
+  <section class="glass-card enrollment-modal-card">
+    <div class="section-heading"><div><span class="eyebrow" id="enroll-step-label">Step 1 of 5 · Details</span><h2 id="enroll-title">Enroll Apartment Member / Visitor</h2></div><button class="btn btn-secondary" type="button" onclick="closeEnrollmentModal()" aria-label="Close enrollment">×</button></div>
+    <div class="wizard-steps" aria-label="Enrollment steps"><span class="active" id="step-indicator-1">Details</span><span id="step-indicator-2">Consent + PIN</span><span id="step-indicator-3">Capture / Upload</span><span id="step-indicator-4">Review</span><span id="step-indicator-5">Training</span></div>
+    <form id="enroll-details-form">
+      <div id="enroll-step-1" class="wizard-pane">
+        <div class="form-grid"><label>Full name *<input class="form-input" id="enroll-name" maxlength="120" placeholder="e.g. Rajesh Sharma" required></label><label>Category *<select class="form-input" id="enroll-category" required><option value="Owner" selected>Owner</option><option value="Tenant">Tenant</option><option value="Family Member">Family Member</option><option value="Staff">Staff</option><option value="Visitor">Visitor</option></select></label><label>Block Number *<input class="form-input" id="enroll-block" maxlength="80" placeholder="e.g. A, B, C, D" value="A" required></label><label>Flat Number *<input class="form-input" id="enroll-flat" maxlength="40" placeholder="e.g. 101, 204" required></label><label>Phone<input class="form-input" id="enroll-phone" type="tel" placeholder="+91 9876543210"></label><label>Email<input class="form-input" id="enroll-email" type="email"></label><label id="visitor-expiry-group" hidden>Visitor expiry<input class="form-input" id="enroll-expiry" type="datetime-local"></label></div>
+        <label class="form-label">Notes<textarea class="form-input" id="enroll-notes" maxlength="2000" rows="2"></textarea></label>
+        <button class="btn btn-primary wizard-next" type="button" onclick="showEnrollmentStep(2)">Continue</button>
+      </div>
+      <div id="enroll-step-2" class="wizard-pane" hidden>
+        <div class="consent-notice"><strong>Biometric consent</strong><p>Face images will be processed to enroll this person. Consent can be withdrawn and samples deleted. Detections are advisory and need human review.</p></div>
+        <label class="consent-check"><input type="checkbox" id="enroll-consent" checked required><span>I confirm the person gave explicit consent to collect and process their face data.</span></label>
+        <label class="form-label" for="enroll-pin">Administrator PIN (default: 1234)</label><input type="password" class="form-input" id="enroll-pin" value="1234" autocomplete="current-password" required>
+        <div id="enroll-error-msg" class="form-error" role="alert"></div>
+        <div class="wizard-actions"><button type="button" class="btn btn-secondary" onclick="showEnrollmentStep(1)">Back</button><button type="submit" class="btn btn-primary" id="btn-start-capture">Start enrollment</button></div>
+      </div>
+    </form>
+    <div id="enroll-step-3" class="wizard-pane capture-pane" hidden>
+      <div class="consent-notice" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px;" id="enroll-device-camera-bar">
+        <div>
+          <strong id="enroll-cam-perm-title">Camera is Standby (Off) — Click to Turn On</strong>
+          <p id="enroll-cam-perm-desc">Click <strong>Turn On / Allow Device Camera</strong> to turn on your camera and capture biometric face samples.</p>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <button type="button" class="btn btn-primary" id="btn-enroll-allow-camera" onclick="requestEnrollmentDeviceCamera()">Turn On / Allow Device Camera</button>
+          <button type="button" class="btn btn-danger" id="btn-enroll-stop-camera" onclick="stopEnrollmentDeviceCamera()">Disconnect Device Camera</button>
+        </div>
+        <video id="enroll-client-video" autoplay playsinline muted hidden></video>
+        <canvas id="enroll-client-canvas" width="640" height="480" hidden></canvas>
+      </div>
+      <div class="camera-preview-wrap"><img src="/stream/live" id="enrollment-camera-preview" alt="Live camera preview"><div class="face-guide" id="face-guide" aria-hidden="true"></div></div>
+      <div class="capture-status" id="enroll-capture-status" role="status">Position one face in the frame</div>
+      <div class="guidance-chips" id="enrollment-guidance"><span>Look straight</span><span>Turn slightly left</span><span>Turn slightly right</span><span>Look up/down</span><span>Move closer</span></div>
+      <div class="progress-layout"><div class="progress-ring" id="enrollment-progress-ring" role="progressbar" aria-valuemin="0" aria-valuemax="40" aria-valuenow="0"><svg viewBox="0 0 120 120"><circle class="ring-track" cx="60" cy="60" r="50"/><circle class="ring-progress" id="enrollment-progress-circle" cx="60" cy="60" r="50"/></svg><strong id="enrollment-progress-pct">0%</strong></div><div><strong id="enroll-count-display">0 / 40</strong><p class="text-muted">Need at least 30 accepted samples.</p><span id="sample-quality-label" class="quality-label quality-waiting">Waiting for face</span></div></div>
+      <div id="duplicate-warning" class="duplicate-warning" hidden></div>
+      <div class="wizard-actions"><button class="btn btn-danger" type="button" onclick="cancelEnrollment()">Cancel</button><button class="btn btn-secondary" id="btn-finish-capture" type="button" disabled onclick="showEnrollmentReview()">Review samples</button></div>
+    </div>
+    <div id="enroll-step-4" class="wizard-pane" hidden><h3>Review accepted samples</h3><p class="text-muted">Remove any sample you do not want used. The model will train only after you continue.</p><div id="sample-review-list" class="sample-review-list"></div><div class="wizard-actions"><button class="btn btn-secondary" type="button" onclick="showEnrollmentStep(3)">Back to capture</button><button class="btn btn-primary" type="button" id="btn-submit-enrollment" onclick="finishEnrollment()">Train model</button></div></div>
+    <div id="enroll-step-5" class="wizard-pane" hidden><div class="training-state"><div class="success-check" id="enroll-success-check">✓</div><h3 id="enroll-finish-title">Training model</h3><p id="enroll-finish-msg">The live recognizer remains available while the replacement model is validated.</p><div class="training-progress"><div id="enrollment-training-bar"></div></div><div id="training-progress-label" role="status">Queued</div><div class="wizard-actions"><button class="btn btn-primary" type="button" onclick="closeEnrollmentModal();window.location.reload()">Done</button></div></div></div>
+  </section>
+</div>
+<div id="edit-person-modal" class="modal-overlay" hidden role="dialog" aria-modal="true">
+  <section class="glass-card enrollment-modal-card">
+    <h2>Edit Apartment Member / Visitor</h2>
+    <input type="hidden" id="edit-person-id">
+    <div class="form-grid">
+      <label class="form-label">Name<input class="form-input" id="edit-person-name"></label>
+      <label class="form-label">Category<select class="form-input" id="edit-person-category"><option>Owner</option><option>Tenant</option><option>Family Member</option><option>Staff</option><option>Visitor</option></select></label>
+      <label class="form-label">Block Number<input class="form-input" id="edit-person-block" placeholder="e.g. A, B, C"></label>
+      <label class="form-label">Flat Number<input class="form-input" id="edit-person-flat" placeholder="e.g. 101, 204"></label>
+      <label class="form-label">Status<select class="form-input" id="edit-person-status"><option>active</option><option>inactive</option><option>blocked</option><option>expired</option><option>pending enrollment</option></select></label>
+      <label class="form-label">Admin PIN (default: 1234)<input class="form-input" type="password" id="edit-person-pin" value="1234"></label>
+    </div>
+    <div class="wizard-actions">
+      <button class="btn btn-secondary" onclick="document.getElementById('edit-person-modal').hidden=true">Cancel</button>
+      <button class="btn btn-primary" onclick="savePersonEdit()">Save</button>
+    </div>
+  </section>
+</div>
+{% endif %}
+
+<style>
+.people-header,.section-heading,.person-card-main,.person-card-meta,.person-card-actions,.wizard-actions,.people-actions{display:flex;align-items:center;justify-content:space-between;gap:12px}.people-header{margin-bottom:20px}.people-header h1{font-size:1.65rem;margin:0}.text-muted{color:var(--text-muted)}.people-actions{justify-content:flex-end}.model-status-card{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-bottom:18px;padding:16px 20px}.model-status-card>div{display:grid;gap:5px}.eyebrow{font-size:.7rem;text-transform:uppercase;letter-spacing:.06em;color:var(--text-dim)}.people-filters{display:grid;grid-template-columns:2fr repeat(5,1fr) auto;gap:10px;padding:14px;margin-bottom:18px}.people-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.person-card{padding:16px;animation:person-enter .35s ease both}.person-card:nth-child(2){animation-delay:.04s}.person-card:nth-child(3){animation-delay:.08s}.person-card-main{justify-content:flex-start}.person-avatar,.person-photo{width:48px;height:48px;border-radius:50%;object-fit:cover;background:var(--bg-card-hover);display:grid;place-items:center;color:var(--accent);font-weight:800}.person-info{display:grid;gap:5px;flex:1}.person-name{color:var(--text-main);font-weight:750;text-decoration:none}.person-card-meta{justify-content:flex-start;flex-wrap:wrap;color:var(--text-muted);font-size:.78rem;margin:15px 0}.person-card-actions{justify-content:flex-end}.category-chip,.status-chip,.quality-label{display:inline-flex;border-radius:999px;padding:4px 9px;font-size:.72rem;font-weight:700;background:rgba(59,130,246,.15);color:var(--accent)}.status-active,.quality-good{background:rgba(16,185,129,.15);color:var(--color-secure)}.status-expired,.status-inactive,.quality-waiting{background:rgba(245,158,11,.15);color:var(--color-warn)}.status-blocked,.quality-bad{background:rgba(239,68,68,.16);color:#ef4444}.empty-state{text-align:center;padding:44px 18px}.empty-icon{font-size:2rem;color:var(--accent)}.pagination{display:flex;justify-content:center;align-items:center;gap:20px;margin:20px}.modal-overlay{position:fixed;inset:0;background:rgba(3,7,18,.82);z-index:2500;display:grid;place-items:center;padding:16px;overflow:auto}.modal-overlay[hidden],[hidden]{display:none!important}.enrollment-modal-card{width:min(850px,100%);max-height:94vh;overflow:auto;padding:22px}.wizard-steps{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:16px 0 20px}.wizard-steps span{padding:8px 4px;text-align:center;border-bottom:2px solid var(--border-glass);color:var(--text-dim);font-size:.72rem}.wizard-steps span.active{border-color:var(--accent);color:var(--accent)}.form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.form-grid label,.form-label{display:grid;gap:6px;font-size:.84rem;margin-bottom:12px}.wizard-next{margin-top:12px;width:100%}.consent-notice{border:1px solid var(--accent);border-radius:12px;padding:14px;margin-bottom:14px;background:rgba(59,130,246,.08)}.consent-notice p{margin:6px 0 0;color:var(--text-muted);font-size:.82rem}.consent-check{display:flex;gap:10px;margin:16px 0;line-height:1.5}.form-error{color:#ef4444;min-height:20px;margin-top:8px}.wizard-actions{justify-content:flex-end;margin-top:16px}.camera-preview-wrap{position:relative;aspect-ratio:16/9;background:#070b12;border-radius:14px;overflow:hidden}.camera-preview-wrap img{width:100%;height:100%;object-fit:contain}.face-guide{position:absolute;inset:14% 30%;border:3px solid #f59e0b;border-radius:45% 45% 40% 40%;box-shadow:0 0 16px rgba(245,158,11,.25);pointer-events:none;transition:border-color .2s,box-shadow .2s}.face-guide.good{border-color:#10b981;box-shadow:0 0 20px rgba(16,185,129,.65)}.face-guide.bad{border-color:#ef4444;box-shadow:0 0 20px rgba(239,68,68,.6)}.capture-status{text-align:center;font-weight:700;margin:10px 0}.guidance-chips{display:flex;justify-content:center;flex-wrap:wrap;gap:7px}.guidance-chips span{padding:5px 9px;border:1px solid var(--border-glass);border-radius:999px;font-size:.7rem;color:var(--text-muted)}.progress-layout{display:flex;justify-content:center;align-items:center;gap:22px;margin:15px}.progress-ring{width:130px;height:130px;position:relative;display:grid;place-items:center}.progress-ring svg{position:absolute;inset:0;transform:rotate(-90deg)}.progress-ring circle{fill:none;stroke-width:10}.ring-track{stroke:rgba(148,163,184,.2)}.ring-progress{stroke:var(--accent);stroke-linecap:round;stroke-dasharray:314.16;stroke-dashoffset:314.16;transition:stroke-dashoffset .25s ease}.progress-ring strong{font-size:1.35rem}.quality-label{margin-top:8px}.duplicate-warning{padding:12px;background:rgba(245,158,11,.12);border:1px solid var(--color-warn);border-radius:10px;color:var(--color-warn)}.sample-review-list{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;max-height:250px;overflow:auto}.sample-review-item{border:1px solid var(--border-glass);border-radius:8px;padding:8px;font-size:.72rem}.training-state{text-align:center;padding:22px}.training-progress{height:12px;border-radius:999px;background:rgba(148,163,184,.18);overflow:hidden;margin:16px}.training-progress>div{width:100%;height:100%;background:var(--accent);transform:scaleX(0);transform-origin:left;transition:transform .4s ease}.success-check{display:grid;place-items:center;width:52px;height:52px;margin:auto;border-radius:50%;background:rgba(16,185,129,.2);color:var(--color-secure);font-size:1.8rem;opacity:.4;transform:scale(.8);transition:transform .25s,opacity .25s}.success-check.done{opacity:1;transform:scale(1)}.toggle-row{display:flex;gap:10px;margin:12px 0}.import-panel{margin-bottom:18px;padding:18px}.import-panel form{display:grid;grid-template-columns:1fr 1fr auto auto;align-items:end;gap:12px}.import-result-row{padding:8px;border-bottom:1px solid var(--border-glass)}@keyframes person-enter{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}@media(max-width:900px){.people-filters{grid-template-columns:repeat(2,1fr)}.people-grid{grid-template-columns:1fr}.model-status-card{flex-wrap:wrap}.import-panel form{grid-template-columns:1fr 1fr}}@media(max-width:560px){.people-header{align-items:flex-start;flex-direction:column}.people-actions{width:100%;justify-content:flex-start;flex-wrap:wrap}.people-filters{grid-template-columns:1fr}.person-card-main{flex-wrap:wrap}.person-card-actions{flex-wrap:wrap}.form-grid{grid-template-columns:1fr}.wizard-steps span{font-size:.62rem}.enrollment-modal-card{padding:15px}.import-panel form{grid-template-columns:1fr}}@media(prefers-reduced-motion:reduce){.person-card{animation:none}.ring-progress,.face-guide,.training-progress>div,.success-check{transition:none}}
+</style>
+{% endblock %}
+
+{% block extra_scripts %}
+{% if is_admin %}<script src="/static/js/enrollment.js"></script>
+<script>
+  window.safeWatchPreselectedPersonId = {{ request.args.get('enroll', '')|tojson }};
+  const csrfToken = {{ csrf_token()|tojson }};
+  async function deletePerson(personId,name){const pin=prompt(`Enter admin PIN to delete ${name}`, '1234');if(!pin)return;const res=await fetch(`/api/persons/${personId}?pin=${encodeURIComponent(pin)}`,{method:'DELETE'});const data=await res.json();if(!res.ok){alert(data.detail||'Could not delete person');return}window.location.reload()}
+  async function editPerson(personId){const res=await fetch(`/api/persons/${personId}`);const data=await res.json();if(!res.ok){alert(data.detail);return}document.getElementById('edit-person-id').value=personId;document.getElementById('edit-person-name').value=data.person.name||'';document.getElementById('edit-person-category').value=data.person.category||'Owner';document.getElementById('edit-person-block').value=data.person.block||'A';document.getElementById('edit-person-flat').value=data.person.flat_number||'';document.getElementById('edit-person-status').value=data.person.status||'active';document.getElementById('edit-person-modal').hidden=false}
+  async function savePersonEdit(){const id=document.getElementById('edit-person-id').value,pin=document.getElementById('edit-person-pin').value;const res=await fetch(`/api/persons/${id}`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:document.getElementById('edit-person-name').value,category:document.getElementById('edit-person-category').value,block:document.getElementById('edit-person-block').value,flat_number:document.getElementById('edit-person-flat').value,status:document.getElementById('edit-person-status').value,pin})});const data=await res.json();if(!res.ok){alert(data.detail||'Update failed');return}window.location.reload()}
+  async function triggerManualRetrain(){const pin=prompt('Enter admin PIN to retrain', '1234');if(!pin)return;const res=await fetch('/api/models/retrain',{method:'POST'});const data=await res.json();if(!res.ok){alert(data.detail||'Could not schedule training');return}window.location.href='/models'}
+  const importForm=document.getElementById('people-import-form');if(importForm)importForm.addEventListener('submit',async event=>{event.preventDefault();const file=document.getElementById('people-csv-file').files[0];if(!file)return;const form=new FormData();form.append('file',file);form.append('pin',document.getElementById('import-pin').value);form.append('dry_run',document.getElementById('import-dry-run').checked?'true':'false');const response=await fetch('/api/persons/import',{method:'POST',body:form});const result=await response.json();const target=document.getElementById('import-results');if(!response.ok){target.textContent=result.detail||'CSV import failed';return}target.innerHTML=`<p>${result.valid_rows} valid rows; ${result.imported} imported</p>`+result.preview.map(row=>`<div class="import-result-row">Line ${row.line}: ${escapeHtml(row.name||'')} — ${row.valid?'Ready':row.errors.map(escapeHtml).join('; ')}</div>`).join('');if(!result.dry_run&&result.imported)window.setTimeout(()=>window.location.reload(),700)});
+  const pqForm=document.getElementById('people-quick-enroll-form');
+  if(pqForm){
+    pqForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const statusEl = document.getElementById('pq-enroll-status');
+      const btn = document.getElementById('btn-pq-submit');
+      const fd = new FormData();
+      fd.append('name', document.getElementById('pq-name').value.trim());
+      fd.append('category', document.getElementById('pq-category').value);
+      fd.append('block', document.getElementById('pq-block').value.trim());
+      fd.append('flat_number', document.getElementById('pq-flat').value.trim());
+      fd.append('phone', document.getElementById('pq-phone').value.trim());
+      const photos = document.getElementById('pq-photos').files;
+      if (photos && photos.length > 0) {
+        for (let i = 0; i < photos.length; i++) fd.append('photos', photos[i]);
+      }
+      if (btn) btn.disabled = true;
+      if (statusEl) { statusEl.textContent = 'Enrolling apartment member & training biometric model...'; statusEl.style.color = 'var(--accent)'; }
+      try {
+        const res = await fetch('/api/dl-studio/enroll-member', { method: 'POST', body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Enrollment failed');
+        if (statusEl) { statusEl.textContent = '✓ ' + data.message; statusEl.style.color = 'var(--color-secure)'; }
+        window.setTimeout(() => window.location.reload(), 600);
+      } catch (err) {
+        if (statusEl) { statusEl.textContent = 'Error: ' + err.message; statusEl.style.color = '#ef4444'; }
+        if (btn) btn.disabled = false;
+      }
+    });
+  }
+  function escapeHtml(value){const node=document.createElement('span');node.textContent=value;return node.innerHTML}
+</script>{% endif %}
+{% endblock %}

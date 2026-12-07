@@ -1,0 +1,211 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px; flex-wrap:wrap; gap:14px;">
+  <div>
+    <h1 style="font-size:1.6rem; font-weight:800; letter-spacing:-0.03em;">Camera Settings & Detection Zones</h1>
+    <p style="color:var(--text-muted); font-size:0.88rem;">Manage optical video sources and interactive polygonal restricted zones</p>
+  </div>
+
+  <button class="btn btn-primary" onclick="openAddCameraModal()" id="btn-add-camera">
+    <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+    <span>Add Camera</span>
+  </button>
+</div>
+
+<!-- Configured Cameras List -->
+<div class="glass-card" style="margin-bottom:28px;">
+  <h3 style="font-size:1.1rem; font-weight:700; margin-bottom:16px;">Configured Cameras</h3>
+
+  <div style="display:flex; flex-direction:column; gap:12px;" id="camera-list-container">
+    {% for cam in cameras %}
+    <div style="display:flex; justify-content:space-between; align-items:center; padding:14px 18px; background:var(--bg-glass); border-radius:var(--radius-sm); border:1px solid var(--border-glass); flex-wrap:wrap; gap:12px;" id="camera-row-{{ cam.id }}">
+      <div style="display:flex; align-items:center; gap:16px;">
+        <div style="width:12px; height:12px; border-radius:50%; background:{% if cam.status == 'connected' %}var(--color-secure){% else %}#ef4444{% endif %};"></div>
+        <div>
+          <div style="font-weight:700; font-size:0.95rem;">{{ cam.name }}</div>
+          <div style="font-size:0.75rem; color:var(--text-dim);" data-camera-status="{{ cam.id }}">{{ cam.status|capitalize }}</div>
+          <div style="font-size:0.8rem; color:var(--text-dim);">Source: <code>{{ cam.source }}</code> | Interval: {{ cam.snapshot_interval }}s | Sensitivity: {{ cam.sensitivity }}</div>
+        </div>
+      </div>
+
+      <div style="display:flex; gap:10px;">
+        <button class="btn btn-secondary" style="padding:6px 12px; font-size:0.8rem;" type="button"
+                data-edit-camera-id="{{ cam.id }}" data-edit-camera-name="{{ cam.name }}"
+                data-edit-camera-source="{{ cam.source }}" data-edit-camera-sensitivity="{{ cam.sensitivity }}">Edit</button>
+        <button class="btn btn-secondary" style="padding:6px 12px; font-size:0.8rem;" onclick="testCamera({{ cam.id }})">Test Connection</button>
+        <button class="btn btn-danger" style="padding:6px 12px; font-size:0.8rem;" onclick="deleteCamera({{ cam.id }})">Remove</button>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+
+<!-- Detection Zones Polygon Editor -->
+<div class="glass-card">
+  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; flex-wrap:wrap; gap:10px;">
+    <div>
+      <h3 style="font-size:1.1rem; font-weight:700;">Detection Zones Polygon Editor</h3>
+      <p style="font-size:0.82rem; color:var(--text-muted); margin-top:2px;">Click 3 or more points on the camera canvas below to draw perimeter boundaries.</p>
+    </div>
+
+    <!-- Zone Type and Name -->
+    <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+      <input type="hidden" id="zone-camera-id" value="{{ primary_camera.id if primary_camera else 1 }}">
+      <input type="text" id="zone-name-input" class="form-input" placeholder="Zone Name (e.g. Vault Perimeter)" style="width:200px; padding:6px 12px; font-size:0.85rem;">
+      <select id="zone-type-select" class="form-select" style="width:auto; padding:6px 12px; font-size:0.85rem;" onchange="handleZoneTypeChange()">
+        <option value="restricted">Restricted Area (Red)</option>
+        <option value="loitering">Loitering Detection (Green)</option>
+        <option value="entry_exit">Entry / Exit Zone (Cyan)</option>
+        <option value="tripwire">Directional Tripwire (Purple)</option>
+      </select>
+      <div id="tripwire-direction-container" style="display:none; align-items:center; gap:6px;">
+        <label for="tripwire-direction-select" style="font-size:0.82rem; color:var(--text-muted);">Direction:</label>
+        <select id="tripwire-direction-select" class="form-select" style="width:auto; padding:6px 10px; font-size:0.85rem;" onchange="redrawCanvas()">
+          <option value="left_to_right">Left to Right (IN)</option>
+          <option value="right_to_left">Right to Left (IN)</option>
+          <option value="bidirectional">Bidirectional</option>
+        </select>
+      </div>
+      <button class="btn btn-secondary" style="padding:6px 12px; font-size:0.82rem;" onclick="clearZoneDrawing()">Clear</button>
+      <button class="btn btn-primary" style="padding:6px 14px; font-size:0.82rem;" onclick="saveCurrentZone()">Save Zone</button>
+    </div>
+  </div>
+
+  <div style="display:grid; grid-template-columns:1fr; gap:20px;" class="zone-editor-grid">
+    <!-- Interactive Canvas Layered over Live Stream/Snapshot -->
+    <div style="position:relative; width:100%; aspect-ratio:16/9; max-height:480px; background:#000; border-radius:var(--radius-sm); overflow:hidden; border:1px solid var(--border-glass);">
+      <img src="/stream/live" style="width:100%; height:100%; object-fit:contain; display:block;" alt="Camera background">
+      <canvas id="zone-canvas" width="640" height="360" style="position:absolute; top:0; left:0; width:100%; height:100%; cursor:crosshair;"></canvas>
+    </div>
+
+    <!-- Active Drawn Zones List -->
+    <div>
+      <h4 style="font-size:0.95rem; font-weight:700; margin-bottom:12px;">Saved Detection Zones</h4>
+      <div id="zones-list-container">
+        <!-- Loaded via JS -->
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Add Camera Modal -->
+<div id="add-camera-modal" style="display:none; position:fixed; top:0; left:0; right:0; bottom:0; background:rgba(0,0,0,0.85); z-index:2000; align-items:center; justify-content:center; padding:20px;">
+  <div class="glass-card" style="max-width:440px; width:100%;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:18px;">
+      <h3 style="font-size:1.15rem; font-weight:700;" id="camera-modal-title">Add Camera Stream</h3>
+      <button onclick="closeAddCameraModal()" class="btn btn-secondary" style="padding:4px 8px;">✕</button>
+    </div>
+
+    <form onsubmit="submitAddCamera(event)">
+      <div class="form-group">
+        <label class="form-label" for="add-cam-name">Camera Name</label>
+        <input type="text" id="add-cam-name" class="form-input" placeholder="e.g. North Gate Camera" required>
+      </div>
+
+      <div class="form-group" style="margin-top:14px;">
+        <label class="form-label" for="add-cam-source">Source (Webcam Index or RTSP/IP URL)</label>
+        <input type="text" id="add-cam-source" class="form-input" placeholder="0 or rtsp://192.168.1.50/stream" required>
+      </div>
+
+      <div class="form-group" style="margin-top:14px;">
+        <label class="form-label" for="add-cam-sens">Sensitivity: <strong id="sens-label">0.70</strong></label>
+        <input type="range" id="add-cam-sens" min="0.1" max="1.0" step="0.05" value="0.70" oninput="document.getElementById('sens-label').textContent=this.value">
+      </div>
+
+      <button type="submit" class="btn btn-primary" style="width:100%; margin-top:20px; padding:12px;">
+        Save & Connect Camera
+      </button>
+    </form>
+  </div>
+</div>
+
+<style>
+  @media (min-width: 992px) {
+    .zone-editor-grid {
+      grid-template-columns: 2fr 1fr;
+    }
+  }
+</style>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="/static/js/zones_canvas.js"></script>
+<script>
+  function openAddCameraModal() {
+    editingCameraId = null;
+    document.getElementById("camera-modal-title").textContent = "Add Camera Stream";
+    document.getElementById("add-cam-name").value = "";
+    document.getElementById("add-cam-source").value = "";
+    document.getElementById("add-camera-modal").style.display = "flex";
+  }
+
+  let editingCameraId = null;
+  function editCamera(id, name, source, sensitivity) {
+    editingCameraId = id;
+    document.getElementById("camera-modal-title").textContent = "Edit Camera Stream";
+    document.getElementById("add-cam-name").value = name;
+    document.getElementById("add-cam-source").value = source;
+    document.getElementById("add-cam-sens").value = sensitivity;
+    document.getElementById("sens-label").textContent = sensitivity;
+    document.getElementById("add-camera-modal").style.display = "flex";
+  }
+
+  document.querySelectorAll("[data-edit-camera-id]").forEach(button => {
+    button.addEventListener("click", () => editCamera(
+      Number(button.dataset.editCameraId),
+      button.dataset.editCameraName,
+      button.dataset.editCameraSource,
+      Number(button.dataset.editCameraSensitivity)
+    ));
+  });
+
+  function closeAddCameraModal() {
+    document.getElementById("add-camera-modal").style.display = "none";
+  }
+
+  async function submitAddCamera(e) {
+    e.preventDefault();
+    const name = document.getElementById("add-cam-name").value.trim();
+    const source = document.getElementById("add-cam-source").value.trim();
+    const sensitivity = parseFloat(document.getElementById("add-cam-sens").value);
+
+    try {
+      const editing = editingCameraId !== null;
+      const res = await fetch(editing ? `/api/cameras/${editingCameraId}` : "/api/cameras", {
+        method: editing ? "PUT" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, source, sensitivity, snapshot_interval: 5, continuous: true })
+      });
+      if (res.ok) {
+        window.location.reload();
+      } else {
+        alert("Failed to add camera.");
+      }
+    } catch (err) {
+      alert("Network error.");
+    }
+  }
+
+  async function testCamera(camId) {
+    try {
+      const res = await fetch(`/api/cameras/${camId}/test`, { method: "POST" });
+      const data = await res.json();
+      alert(`Camera #${camId}: ${data.message}`);
+      window.location.reload();
+    } catch (e) {
+      alert("Error testing camera connection.");
+    }
+  }
+
+  async function deleteCamera(camId) {
+    if (!confirm("Are you sure you want to remove this camera?")) return;
+    try {
+      const res = await fetch(`/api/cameras/${camId}`, { method: "DELETE" });
+      if (res.ok) window.location.reload();
+    } catch (e) {
+      alert("Error deleting camera.");
+    }
+  }
+</script>
+{% endblock %}

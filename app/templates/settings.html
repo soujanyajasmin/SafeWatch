@@ -1,0 +1,237 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div style="margin-bottom:20px;">
+  <h1 style="font-size:1.6rem; font-weight:800; letter-spacing:-0.03em;">System & Algorithm Settings</h1>
+  <p style="color:var(--text-muted); font-size:0.88rem;">Configure AI detector toggles, open-set decision boundaries, and alert thresholds</p>
+</div>
+
+<div id="settings-status-banner" style="display:none; padding:12px 18px; border-radius:var(--radius-sm); font-size:0.88rem; margin-bottom:20px;"></div>
+
+<form onsubmit="saveAllSettings(event)" id="settings-form">
+  <div style="display:grid; grid-template-columns:1fr; gap:24px;" class="settings-grid">
+    <!-- 1. Detection Toggles -->
+    <div class="glass-card">
+      <h3 style="font-size:1.1rem; font-weight:700; margin-bottom:14px; display:flex; align-items:center; gap:8px;">
+        <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"></circle><polygon points="12 8 8 12 12 16 12 8"></polygon></svg>
+        <span>AI Detector Modules</span>
+      </h3>
+
+      <div style="display:flex; flex-direction:column; gap:14px;">
+        <div class="form-group">
+          <label class="form-label" for="input-detection-confidence">Minimum Detection Confidence (97.0%–99.0%)</label>
+          <input type="number" id="input-detection-confidence" class="form-input" min="0.97" max="0.99" step="0.005" value="{{ settings.get('detection_confidence_threshold', '0.975') }}">
+          <span style="font-size:0.75rem; color:var(--text-dim);">Detections and alerts below this model confidence are suppressed. This score is not a measured accuracy rate.</span>
+        </div>
+        <label style="display:flex; justify-content:space-between; align-items:center; cursor:pointer;">
+          <div>
+            <div style="font-weight:600; font-size:0.92rem;">Person / Body Detection</div>
+            <div style="font-size:0.78rem; color:var(--text-dim);">Tracks human bodies when face turns away</div>
+          </div>
+          <input type="checkbox" id="toggle-detect-person" class="styled-toggle" {% if settings.get('detect_person') == '1' %}checked{% endif %}>
+        </label>
+
+        <label style="display:flex; justify-content:space-between; align-items:center; cursor:pointer;">
+          <div>
+            <div style="font-weight:600; font-size:0.92rem;">Face Recognition Pipeline</div>
+            <div style="font-size:0.78rem; color:var(--text-dim);">HOG + PCA + Feedforward Neural Network</div>
+          </div>
+          <input type="checkbox" id="toggle-detect-face" class="styled-toggle" {% if settings.get('detect_face_recognition') == '1' %}checked{% endif %}>
+        </label>
+
+        <label style="display:flex; justify-content:space-between; align-items:center; cursor:pointer;">
+          <div>
+            <div style="font-weight:600; font-size:0.92rem;">Vehicle Detection</div>
+            <div style="font-size:0.78rem; color:var(--text-dim);">Cars, motorcycles, trucks, buses, bicycles</div>
+          </div>
+          <input type="checkbox" id="toggle-detect-vehicle" class="styled-toggle" {% if settings.get('detect_vehicle') == '1' %}checked{% endif %}>
+        </label>
+
+        <label style="display:flex; justify-content:space-between; align-items:center; cursor:pointer;">
+          <div>
+            <div style="font-weight:600; font-size:0.92rem;">Animal Detection</div>
+            <div style="font-size:0.78rem; color:var(--text-dim);">Domestic and wildlife animal detection</div>
+          </div>
+          <input type="checkbox" id="toggle-detect-animal" class="styled-toggle" {% if settings.get('detect_animal') == '1' %}checked{% endif %}>
+        </label>
+
+        <label style="display:flex; justify-content:space-between; align-items:center; cursor:pointer;">
+          <div>
+            <div style="font-weight:600; font-size:0.92rem;">Object / Package Detection</div>
+            <div style="font-size:0.78rem; color:var(--text-dim);">Abandoned backpacks, luggage, packages</div>
+          </div>
+          <input type="checkbox" id="toggle-detect-object" class="styled-toggle" {% if settings.get('detect_object') == '1' %}checked{% endif %}>
+        </label>
+
+        <label style="display:flex; justify-content:space-between; align-items:center; cursor:pointer;">
+          <div>
+            <div style="font-weight:600; font-size:0.92rem;">Potential Weapon Detection (Low-confidence advisory)</div>
+            <div style="font-size:0.78rem; color:var(--text-dim);">Advisory review only; strictly non-verdict</div>
+          </div>
+          <input type="checkbox" id="toggle-detect-weapon" class="styled-toggle" {% if settings.get('detect_weapon') == '1' %}checked{% endif %}>
+        </label>
+      </div>
+    </div>
+
+    <div class="glass-card">
+      <h3 style="font-size:1.1rem; font-weight:700; margin-bottom:14px;">Alert Notifications</h3>
+      <div style="display:flex; flex-direction:column; gap:14px;">
+        {% for key, label in [('notify_unknown_person', 'Unknown person'), ('notify_loitering', 'Loitering'), ('notify_restricted_zone', 'Restricted zone'), ('notify_tampering', 'Camera tampering'), ('notify_animal', 'Animal (optional)')] %}
+        <label style="display:flex; justify-content:space-between; align-items:center; cursor:pointer;">
+          <span style="font-weight:600; font-size:0.92rem;">{{ label }} notifications</span>
+          <input type="checkbox" id="toggle-{{ key.replace('_', '-') }}" class="styled-toggle" {% if settings.get(key, '0' if key == 'notify_animal' else '1') == '1' %}checked{% endif %}>
+        </label>
+        {% endfor %}
+        <label style="display:flex; justify-content:space-between; align-items:center; cursor:pointer;">
+          <span style="font-weight:600; font-size:0.92rem;">Email Alert Dispatch (Flat Primary Contact / Admin)</span>
+          <input type="checkbox" id="toggle-notify-email" class="styled-toggle" {% if settings.get('notify_email_enabled', '1') == '1' %}checked{% endif %}>
+        </label>
+        <div class="form-group" style="margin-top:4px;">
+          <label class="form-label" for="input-alert-email">Fallback Admin Alert Email (Optional)</label>
+          <input type="email" id="input-alert-email" class="form-input" placeholder="security@safewatch.local" value="{{ settings.get('alert_email_recipient', '') }}">
+        </div>
+      </div>
+      <p style="font-size:0.78rem; color:var(--text-dim); margin-top:12px;">Muted notifications remain in the event and alert history.</p>
+    </div>
+
+    <!-- 2. Decision Thresholds -->
+    <div class="glass-card">
+      <h3 style="font-size:1.1rem; font-weight:700; margin-bottom:14px; display:flex; align-items:center; gap:8px;">
+        <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon></svg>
+        <span>Open-Set Decision Thresholds</span>
+      </h3>
+
+      <div style="display:flex; flex-direction:column; gap:16px;">
+        <div class="form-group">
+          <label class="form-label" for="input-conf-thresh">Softmax Probability Threshold (0.10 - 1.00)</label>
+          <input type="number" step="0.01" min="0.10" max="1.00" id="input-conf-thresh" class="form-input" value="{{ settings.get('confidence_threshold', '0.70') }}" required>
+          <span style="font-size:0.75rem; color:var(--text-dim);">Probabilities below this mark the subject as an Unknown Candidate.</span>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="input-pca-thresh">Nearest PCA Distance Threshold (1.0 - 100.0)</label>
+          <input type="number" step="0.5" min="1.0" max="100.0" id="input-pca-thresh" class="form-input" value="{{ settings.get('pca_distance_threshold', '15.0') }}" required>
+          <span style="font-size:0.75rem; color:var(--text-dim);">Distance to nearest enrolled sample in PCA space before rejecting as Unknown.</span>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="input-voting-n">Multi-Frame Voting Count N (1 - 30 Frames)</label>
+          <input type="number" min="1" max="30" id="input-voting-n" class="form-input" value="{{ settings.get('voting_n_frames', '5') }}" required>
+          <span style="font-size:0.75rem; color:var(--text-dim);">Number of consecutive unknown frames required before confirming Unknown alert.</span>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="input-grace-period">Tracker Grace Period (0.5 - 10.0 Seconds)</label>
+          <input type="number" step="0.5" min="0.5" max="10.0" id="input-grace-period" class="form-input" value="{{ settings.get('tracker_grace_period', '3.0') }}" required>
+          <span style="font-size:0.75rem; color:var(--text-dim);">Time track ID stays alive when face/person detection is temporarily obscured.</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div style="margin-top:24px; display:flex; justify-content:flex-end;">
+    <button type="submit" class="btn btn-primary" style="padding:12px 28px; font-size:0.95rem;" id="btn-save-settings">
+      Save Configuration Changes
+    </button>
+  </div>
+</form>
+
+<style>
+  .styled-toggle {
+    width: 44px;
+    height: 24px;
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+  @media (min-width: 992px) {
+    .settings-grid {
+      grid-template-columns: 1fr 1fr;
+    }
+  }
+</style>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  async function saveAllSettings(e) {
+    e.preventDefault();
+    const banner = document.getElementById("settings-status-banner");
+    const confVal = parseFloat(document.getElementById("input-conf-thresh").value);
+    const detectionConfVal = parseFloat(document.getElementById("input-detection-confidence").value);
+    const pcaVal = parseFloat(document.getElementById("input-pca-thresh").value);
+    const votingVal = parseInt(document.getElementById("input-voting-n").value, 10);
+    const graceVal = parseFloat(document.getElementById("input-grace-period").value);
+
+    // Frontend validation
+    if (isNaN(confVal) || confVal < 0.1 || confVal > 1.0) {
+      showBanner("Confidence threshold must be between 0.10 and 1.00", false);
+      return;
+    }
+    if (isNaN(detectionConfVal) || detectionConfVal < 0.97 || detectionConfVal > 0.99) {
+      showBanner("Detection confidence must be between 0.970 and 0.990", false);
+      return;
+    }
+    if (isNaN(pcaVal) || pcaVal < 1.0 || pcaVal > 100.0) {
+      showBanner("PCA distance threshold must be between 1.0 and 100.0", false);
+      return;
+    }
+    if (isNaN(votingVal) || votingVal < 1 || votingVal > 30) {
+      showBanner("Voting N frames must be an integer between 1 and 30", false);
+      return;
+    }
+    if (isNaN(graceVal) || graceVal < 0.5 || graceVal > 10.0) {
+      showBanner("Tracker grace period must be between 0.5 and 10.0 seconds", false);
+      return;
+    }
+
+    const payload = {
+      settings: {
+        detect_person: document.getElementById("toggle-detect-person").checked ? "1" : "0",
+        detect_face_recognition: document.getElementById("toggle-detect-face").checked ? "1" : "0",
+        detect_vehicle: document.getElementById("toggle-detect-vehicle").checked ? "1" : "0",
+        detect_animal: document.getElementById("toggle-detect-animal").checked ? "1" : "0",
+        detect_object: document.getElementById("toggle-detect-object").checked ? "1" : "0",
+        detect_weapon: document.getElementById("toggle-detect-weapon").checked ? "1" : "0",
+        notify_unknown_person: document.getElementById("toggle-notify-unknown-person").checked ? "1" : "0",
+        notify_loitering: document.getElementById("toggle-notify-loitering").checked ? "1" : "0",
+        notify_restricted_zone: document.getElementById("toggle-notify-restricted-zone").checked ? "1" : "0",
+        notify_tampering: document.getElementById("toggle-notify-tampering").checked ? "1" : "0",
+        notify_animal: document.getElementById("toggle-notify-animal").checked ? "1" : "0",
+        notify_email_enabled: document.getElementById("toggle-notify-email") ? (document.getElementById("toggle-notify-email").checked ? "1" : "0") : "1",
+        alert_email_recipient: document.getElementById("input-alert-email") ? document.getElementById("input-alert-email").value.trim() : "",
+        confidence_threshold: confVal.toFixed(2),
+        detection_confidence_threshold: detectionConfVal.toFixed(3),
+        pca_distance_threshold: pcaVal.toFixed(1),
+        voting_n_frames: votingVal.toString(),
+        tracker_grace_period: graceVal.toFixed(1)
+      }
+    };
+
+    try {
+      const res = await fetch("/api/settings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (res.ok) {
+        showBanner("Configuration updated and active in vision engine!", true);
+      } else {
+        showBanner(data.detail || "Validation error saving settings.", false);
+      }
+    } catch (err) {
+      showBanner("Network error saving settings.", false);
+    }
+  }
+
+  function showBanner(msg, isSuccess) {
+    const banner = document.getElementById("settings-status-banner");
+    banner.style.display = "block";
+    banner.textContent = msg;
+    banner.style.background = isSuccess ? "rgba(16, 185, 129, 0.15)" : "rgba(239, 68, 68, 0.15)";
+    banner.style.color = isSuccess ? "var(--color-secure)" : "#ef4444";
+    banner.style.border = isSuccess ? "1px solid rgba(16, 185, 129, 0.4)" : "1px solid rgba(239, 68, 68, 0.4)";
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+</script>
+{% endblock %}
